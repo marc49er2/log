@@ -1,0 +1,1497 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0a6b46">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="LOG">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icons/icon-180.png">
+<link rel="icon" href="icons/icon-192.png">
+<title>🚙LOG</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@500;600&family=Zen+Kaku+Gothic+New:wght@400;500;700;900&display=swap">
+<style>
+/* Layout: one-thumb road log. Sticky tab bar on top, checkpoints as a vertical route with big tap rows, detour toggle pinned at the bottom. */
+:root {
+  --bg: #eef1ec;
+  --surface: #ffffff;
+  --fg: #16201a;
+  --muted: #5b6a61;
+  --line: #d3dad4;
+  --accent: #0a6b46;
+  --accent-fg: #ffffff;
+  --warn: #a85a00;
+  --warn-bg: #fff1dc;
+  --good: #0a6b46;
+  --font-body: "Zen Kaku Gothic New", "Hiragino Kaku Gothic ProN", "Yu Gothic", sans-serif;
+  --font-num: "IBM Plex Mono", ui-monospace, "SF Mono", Menlo, monospace;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #0e1410; --surface: #172019; --fg: #e7eee8; --muted: #93a498; --line: #2a362d;
+    --accent: #43c48d; --accent-fg: #05140c; --warn: #f2a643; --warn-bg: #2e2110; --good: #43c48d;
+    color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #0e1410; --surface: #172019; --fg: #e7eee8; --muted: #93a498; --line: #2a362d;
+  --accent: #43c48d; --accent-fg: #05140c; --warn: #f2a643; --warn-bg: #2e2110; --good: #43c48d;
+  color-scheme: dark;
+}
+* { box-sizing: border-box; }
+body { background: var(--bg); color: var(--fg); font-family: var(--font-body); font-size: 15px; line-height: 1.5; padding-inline: max(16px, env(safe-area-inset-left)) max(16px, env(safe-area-inset-right)); padding-block: 0 24px; margin: 0; -webkit-text-size-adjust: 100%; }
+button { font: inherit; color: inherit; cursor: pointer; }
+button:focus-visible, input:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+.num { font-family: var(--font-num); font-variant-numeric: tabular-nums; }
+.app { max-width: 560px; margin-inline: auto; }
+
+.top { position: sticky; top: env(safe-area-inset-top, 0px); z-index: 5; background: var(--bg); padding-block: 10px 8px; display: grid; gap: 8px; }
+.head { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; flex-wrap: wrap; }
+.head h1 { margin: 0; font-size: 17px; font-weight: 900; letter-spacing: .02em; }
+.clock { font-size: 22px; font-weight: 600; }
+.tabs { display: grid; grid-template-columns: repeat(6, 1fr); border: 1.5px solid var(--line); border-radius: 10px; overflow: hidden; background: var(--surface); }
+.tabs button { border: 0; background: transparent; padding: 10px 2px; font-size: 14px; font-weight: 700; color: var(--muted); }
+.tabs button[aria-selected="true"] { background: var(--accent); color: var(--accent-fg); }
+.modes { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.modes button { min-height: 48px; border-radius: 12px; border: 2px solid var(--line); background: var(--surface); font-size: 18px; font-weight: 900; }
+.modes button small { display: block; font-size: 11px; font-weight: 500; opacity: .75; line-height: 1.2; }
+.tag { font-size: 11px; font-weight: 700; padding: 1px 7px; border-radius: 999px; border: 1.5px solid var(--line); color: var(--muted); margin-inline-start: 6px; }
+.tag.on { border-color: var(--accent); color: var(--accent); }
+.scope { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
+.scope button { min-height: 44px; border-radius: 10px; border: 1.5px solid var(--line); background: var(--surface); font-weight: 700; }
+.scope button[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: var(--accent-fg); }
+.modes button[aria-pressed="true"] { background: var(--fg); color: var(--bg); border-color: var(--fg); }
+.status { font-size: 12px; color: var(--muted); }
+
+.route { display: grid; gap: 0; margin-block-start: 6px; }
+.cp { display: flex; align-items: center; justify-content: space-between; gap: 12px; width: 100%; min-height: 76px; padding: 0 18px; border-radius: 14px; border: 2px solid var(--line); background: var(--surface); text-align: left; }
+.cp .nm { font-size: 24px; font-weight: 900; }
+.cp .km { font-size: 13px; color: var(--muted); font-family: var(--font-num); }
+.cp.next { background: var(--accent); border-color: var(--accent); color: var(--accent-fg); }
+.cp.next .km { color: inherit; opacity: .8; }
+.cp.done { min-height: 60px; }
+.cp.done .nm { font-size: 19px; }
+.cp:disabled { opacity: .45; cursor: not-allowed; }
+.tm { font-size: 24px; font-weight: 600; border: 0; background: transparent; padding: 10px 0 10px 12px; color: var(--good); text-decoration: underline dotted; text-underline-offset: 5px; }
+.cp-wrap { display: grid; }
+.seg { display: flex; gap: 10px; align-items: center; min-height: 34px; padding-inline: 22px; color: var(--muted); font-size: 13px; border-inline-start: 4px solid var(--line); margin-inline-start: 20px; flex-wrap: wrap; }
+.seg b { color: var(--fg); font-family: var(--font-num); font-weight: 600; }
+.seg .loss { color: var(--warn); font-weight: 700; }
+.branch { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 8px; align-items: center; padding: 8px 0 8px 22px; border-inline-start: 4px solid var(--line); margin-inline-start: 20px; }
+.branch.many { grid-auto-flow: row; grid-template-columns: 1fr 1fr; }
+.branch .lb { font-size: 13px; font-weight: 700; color: var(--muted); }
+.opt { min-height: 64px; border-radius: 12px; border: 2px solid var(--line); background: var(--surface); font-size: 17px; font-weight: 900; padding: 0 4px; }
+.opt[aria-pressed="true"] { background: var(--fg); color: var(--bg); border-color: var(--fg); }
+.opt:disabled { opacity: .45; }
+.branch.focus .opt { background: var(--accent); color: var(--accent-fg); border-color: var(--accent); min-height: 76px; }
+.branch.focus .lb { color: var(--accent); }
+.branch.missed .lb { color: var(--warn); }
+.branch.missed .opt { border-color: var(--warn); }
+
+.dbar { position: fixed; inset-inline: 0; bottom: 0; z-index: 6; padding: 10px 16px calc(10px + env(safe-area-inset-bottom, 0px)); background: var(--bg); border-top: 1.5px solid var(--line); }
+.dbar-in { max-width: 560px; margin-inline: auto; display: flex; gap: 10px; }
+.det { flex: 1; min-height: 64px; border-radius: 14px; border: 2px solid var(--warn); background: var(--warn-bg); color: var(--warn); font-size: 18px; font-weight: 900; }
+.det.open { background: var(--warn); color: var(--bg); }
+.det:disabled { opacity: .4; }
+.pic { vertical-align: -3px; margin-inline-end: 6px; }
+.pe { border: 0; background: transparent; padding: 0; font: inherit; color: inherit; text-decoration: underline dotted; text-underline-offset: 4px; min-height: 28px; cursor: pointer; }
+.pad-bottom { height: 100px; }
+
+.card { background: var(--surface); border: 1.5px solid var(--line); border-radius: 14px; padding: 14px 16px; display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; margin-block-start: 12px; min-width: 0; }
+.card h2 { margin: 0; font-size: 16px; font-weight: 900; }
+.card h3 { margin: 0; font-size: 14px; }
+.muted { color: var(--muted); font-size: 13px; }
+.btn { min-height: 44px; padding: 0 16px; border-radius: 10px; border: 1.5px solid var(--line); background: var(--surface); font-weight: 700; }
+.btn.pri { background: var(--accent); border-color: var(--accent); color: var(--accent-fg); }
+.btn.danger { color: var(--warn); border-color: var(--warn); }
+.row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+.tbl-wrap { overflow-x: auto; }
+table { border-collapse: collapse; width: 100%; font-size: 13px; }
+th, td { padding: 7px 8px; text-align: right; border-bottom: 1px solid var(--line); white-space: nowrap; }
+th:first-child, td:first-child { text-align: left; }
+th { color: var(--muted); font-weight: 700; font-size: 12px; }
+.kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); gap: 8px; }
+.kpi { border: 1.5px solid var(--line); border-radius: 10px; padding: 8px 10px; }
+.kpi .v { font-size: 22px; font-weight: 600; }
+.kpi .l { font-size: 12px; color: var(--muted); }
+.verdict { font-weight: 700; }
+.verdict.sig { color: var(--good); }
+.hist-item { display: grid; grid-template-columns: minmax(0, 1fr); gap: 6px; padding-block: 10px; border-bottom: 1px solid var(--line); }
+.hist-item:last-child { border-bottom: 0; }
+.hist-head { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; width: 100%; background: none; border: 0; padding: 4px 0; text-align: start; min-height: 40px; }
+.hist-detail { background: var(--bg); border: 1px solid var(--line); border-radius: 10px; padding: 6px 8px; min-width: 0; }
+.hist-detail table { font-size: 12px; }
+.hist-detail th, .hist-detail td { padding: 6px 3px; }
+.hist-detail th { font-size: 11px; white-space: normal; line-height: 1.2; }
+.hist-item .muted { overflow-wrap: anywhere; }
+.hist-detail td small { display: block; color: var(--muted); font-size: 11px; font-family: var(--font-num); }
+.field { display: grid; grid-template-columns: 1fr 110px; gap: 8px; align-items: center; }
+.field.two { grid-template-columns: 1fr 1fr 1fr; }
+input, select, textarea { font-size: 16px; }
+input[type="number"], input[type="text"], input[type="time"], input[type="date"], textarea { min-height: 44px; border-radius: 10px; border: 1.5px solid var(--line); background: var(--bg); color: var(--fg); padding: 0 10px; font: inherit; width: 100%; min-width: 0; }
+.fform { display: grid; gap: 10px; }
+.fform label.lb { font-size: 13px; font-weight: 700; color: var(--muted); display: grid; gap: 4px; }
+.fform .two { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.mtypes { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; }
+.mtypes button { min-height: 46px; font-size: 13px; padding: 0 2px; white-space: nowrap; border-radius: 10px; border: 1.5px solid var(--line); background: var(--surface); font-weight: 700; }
+.mtypes button[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: var(--accent-fg); }
+textarea { padding: 8px 10px; font: inherit; min-height: 64px; resize: vertical; }
+.chk { display: flex; align-items: center; gap: 10px; min-height: 44px; font-weight: 700; }
+.chk input { width: 22px; height: 22px; accent-color: var(--accent); }
+.lend summary{cursor:pointer;font-weight:600;margin:8px 0;min-height:32px}
+.fprev { min-height: 22px; font-weight: 700; color: var(--accent); }
+.modal { position: fixed; inset: 0; z-index: 20; display: grid; place-items: end center; background: rgba(0,0,0,.45); padding: 16px; }
+.sheet { background: var(--surface); width: 100%; max-width: 420px; border-radius: 16px; padding: 18px; display: grid; gap: 12px; padding-bottom: calc(18px + env(safe-area-inset-bottom, 0px)); }
+.sheet h3 { margin: 0; font-size: 17px; }
+input[type="date"] { -webkit-appearance: none; appearance: none; display: block; box-sizing: border-box; width: 100%; max-width: 100%; text-align: start; line-height: 1.2; }
+input[type="date"]::-webkit-date-and-time-value { text-align: start; min-height: 0; margin: 0; }
+input[type="date"] { display: flex; align-items: center; height: 44px; padding-block: 0; }
+.fform .two > label { min-width: 0; }
+.fform select { min-height: 44px; border-radius: 10px; border: 1.5px solid var(--line); background: var(--bg); color: var(--fg); padding: 0 10px; font: inherit; width: 100%; min-width: 0; }
+input:not([type=checkbox]):not([type=radio]), select, textarea, .fform select, .sheet input { font-size: 16px; }  /* iOSの自動ズーム防止(16px未満だと拡大される) */
+.sheet input[type="time"] { font-family: var(--font-num); font-size: 24px; min-height: 56px; }
+svg text { fill: var(--muted); font-family: var(--font-num); font-size: 10px; }
+</style>
+</head>
+<body>
+
+<div id="errbar" hidden style="background:var(--warn-bg);color:var(--warn);padding:8px 12px;border-radius:10px;font-size:12px;margin-block:8px"></div>
+<div class="app" id="app">
+  <div class="top">
+    <div class="head"><h1>🚙LOG</h1><div class="clock num" id="clock">--:--</div></div>
+    <div class="modes" id="modes"></div>
+    <div class="tabs" role="tablist" id="tabs"></div>
+  </div>
+  <div id="view"></div>
+</div>
+<div id="dbar" class="dbar" hidden><div class="dbar-in" id="dbar-in"></div></div>
+<div id="modal" hidden></div>
+
+<script>
+"use strict";
+/* ---------- config & state ---------- */
+const CONFIG_VER = 3;
+const SHEET_ID = "1rPahfwFIiTuddO7XOeVLZrODSk6vl2IIBuhi3R4hd_0";
+const sheetState = {};   // tripId -> "sending" | "ok" | "err"
+const sheetErr = {};
+let sheetCheckMsg = "";
+/* 往路(out)と復路(ret)。到着の距離は往路の累積距離から逆算した初期値 */
+const MODES = {
+  out: {
+    label: "ゆき", route: "自宅→豊洲", tab: "REC往路",
+    cps: [
+      { id: "dep", name: "自宅", km: 0 },
+      { id: "shi", name: "下石原", km: 9.5 },
+      { id: "kyu", name: "給田", km: 15.5 },
+      { id: "sak", name: "桜上水", km: 19.4 },
+      { id: "shj", name: "新宿駅", km: 26.1 },
+      { id: "arr", name: "豊洲", km: 38.4 }
+    ],
+    branches: [
+      { id: "b1", name: "経路分岐①", before: "shi", opts: ["川崎街道", "土手", "高速", "その他"] },
+      { id: "b2", name: "経路分岐②", before: "sak", opts: ["甲州街道", "抜け道"] }
+    ]
+  },
+  ret: {
+    label: "かえり", route: "豊洲→自宅", tab: "REC復路",
+    cps: [
+      { id: "dep", name: "豊洲", km: 0 },
+      { id: "shj", name: "新宿駅", km: 12.3 },
+      { id: "sak", name: "桜上水", km: 19.0 },
+      { id: "ish", name: "下石原", km: 28.9 },
+      { id: "shf", name: "新府中甲州", km: 35.0 },
+      { id: "arr", name: "自宅", km: 38.4 }
+    ],
+    branches: [
+      { id: "r0", name: "新宿駅の後", before: "sak", opts: ["高速", "甲州街道"] },
+      { id: "r1", name: "道路", before: "ish", opts: ["甲州街道", "東八道路"] },
+      { id: "r2", name: "橋", before: "ish", auto: true, opts: ["多摩川原橋", "関戸橋"] }
+    ]
+  }
+};
+/* 経路によって通らないチェックポイント(復路)。橋(r2)は選ばず、新府中甲州を通ったら関戸橋、通らずに到着したら多摩川原橋と自動で決める
+   ①甲州→下石原→多摩川原橋 ②甲州→下石原→新府中甲州→関戸橋 ③東八→下石原→多摩川原橋 ④東八→新府中甲州→関戸橋 */
+const APPLIES = {
+  ret: {
+    ish: (x, t) => !t.t.shf,      // 新府中甲州を通ったら、下石原は通らない経路
+    shf: (x, t) => !t.t.arr
+  }
+};
+/* 統計の表に必ず出す区間 (開始, 終了) のチェックポイント番号。指定がなければ隣同士 */
+const SEGS = { ret: [[0, 1], [1, 2], [2, 3], [2, 4], [3, 4], [3, 5], [4, 5]] };
+/* 高速: 途中のチェックポイントを通らずに直行する。その区間は隠す。距離は通常ルートと同じなので km/h も出す */
+const HWY = {
+  out: { br: "b1", rules: {
+    // 高速: 新宿へ直行(桜上水は押さずに飛ばす)、または高井戸で降りて桜上水を経由する(桜上水を押す)。経由したときも、出発→桜上水の距離は通常ルート(下石原・給田経由)と同じ距離として km/h を計算する
+    "高速": { hide: ["shi", "kyu"], drop: ["b2"] }
+  } },
+  ret: { br: "r0", rules: { "高速": { hide: ["sak", "ish", "shf"], drop: ["r1"] } } }
+};
+const hwyRule = (mode, trip) => { const h = HWY[mode || "out"]; return (trip && trip.b && h.rules[trip.b[h.br]]) || null; };
+const isHwy = (mode, trip) => !!hwyRule(mode, trip);
+const hwyUnk = (trip) => { const u = hwyRule(trip.mode, trip); return u && u.unk && (!u.unkIf || (trip.t && trip.t[u.unkIf])) ? u.unk : null; };   // 距離が分からない区間 (開始, 終了)
+const hwyHides = (mode, trip, id) => { const u = hwyRule(mode, trip); return !!u && u.hide.includes(id); };
+const fk = (v) => (Number.isFinite(v) ? v.toFixed(1) : "–");
+/* 通勤の時間帯 (出発時刻の「時」: 以上〜未満)。ゆき 5:00〜9:00、かえり 17:00〜21:00 に出発したものを「通勤」、それ以外を「通常」として分けて見られる */
+const COMMUTE_WIN = { out: [5, 9], ret: [17, 21] };
+const isCommute = (trip) => {
+  const s = startMs(trip); if (s == null) return false;
+  const d = new Date(s), h = d.getHours() + d.getMinutes() / 60, w = COMMUTE_WIN[(trip.mode || "out")] || COMMUTE_WIN.out;
+  return h >= w[0] && h < w[1];
+};
+let statScope = (() => { try { return JSON.parse(localStorage.getItem("commute.statScope")) || "all"; } catch { return "all"; } })();   // all | commute | normal
+let startAsk = null;   // 新しい記録を始める前の確認 {id}
+const ICON_PAUSE = `<svg class="pic" viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><rect x="5.5" y="4" width="4.5" height="16" rx="1.2" fill="currentColor"/><rect x="14" y="4" width="4.5" height="16" rx="1.2" fill="currentColor"/></svg>`;
+const ICON_PLAY = `<svg class="pic" viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M7 4.5v15a1 1 0 0 0 1.5.86l12-7.5a1 1 0 0 0 0-1.72l-12-7.5A1 1 0 0 0 7 4.5z" fill="currentColor"/></svg>`;
+let pauseEdit = null;   // 一時停止の時間を直している区間 {id, si, ei}
+let recMode = "out";
+const activeIds = { out: null, ret: null };
+const modeOf = (t) => MODES[(t && t.mode) || "out"] || MODES.out;
+const curM = () => MODES[recMode];
+let sheetTrips = { out: [], ret: [] };   // シートから読み込んだ確定済みの記録(履歴・統計の元データ)
+const sheetLoad = { out: { st: "idle", at: 0, err: "" }, ret: { st: "idle", at: 0, err: "" } };
+const lastDone = { out: null, ret: null };   // 到着直後のまとめ表示用(この画面を開いている間だけ)
+let allTrips = [];       // 削除済み(deleted:true)も含む。他の端末のキャッシュから復活しないよう、削除は印を付けて残す
+let trips = [];          // {id, date, createdAt, t:{cpId:ms}, b:{branchId:name}, detours:[{start,end,seg}]}
+let tab = "rec";
+let confirmDel = null;
+let delBusy = null, delMsg = "";
+let openHist = null;   // 履歴で区間別の詳細を開いている記録
+let modalState = null;
+let saveMode = "local";  // "cloud" | "local"
+let store = { saveTrip: async () => {}, deleteTrip: async () => {}, saveConfig: async () => {} };
+
+const $ = (s) => document.querySelector(s);
+const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const pad = (n) => String(n).padStart(2, "0");
+const fmtTime = (ms, sec = true) => { const d = new Date(ms); return `${pad(d.getHours())}:${pad(d.getMinutes())}` + (sec ? `:${pad(d.getSeconds())}` : ""); };
+const fmtDate = (ms) => { const d = new Date(ms); return `${d.getFullYear()}/${pad(d.getMonth() + 1)}/${pad(d.getDate())}`; };
+const fmtMinDur = (ms) => `${Math.floor(Math.max(0, ms) / 60000)}分`;
+const fmtDur = (ms) => { const s = Math.max(0, Math.round(ms / 1000)); return `${Math.floor(s / 60)}:${pad(s % 60)}`; };
+const fmtMin = (m, d = 1) => (m == null || !isFinite(m)) ? "–" : m.toFixed(d);
+const lsGet = (k) => { try { return JSON.parse(localStorage.getItem(k)); } catch { return null; } };
+const lsSet = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch {} };
+
+const active = () => trips.find((t) => t.id === activeIds[recMode]) || (lastDone[recMode] && lastDone[recMode].id === activeIds[recMode] ? lastDone[recMode] : null);
+const cpIdx = (id, m = curM()) => m.cps.findIndex((c) => c.id === id);
+
+/* ---------- persistence ---------- */
+function mergeMode(m, saved) {
+  if (!saved) return;
+  m.cps = m.cps.map((c) => { const x = (saved.cps || []).find((y) => y.id === c.id); return x && isFinite(x.km) ? { ...c, km: x.km } : c; });
+  m.branches = m.branches.map((b) => { const x = (saved.branches || []).find((y) => y.id === b.id); return x && Array.isArray(x.opts) && x.opts.length === b.opts.length ? { ...b, opts: x.opts } : b; });
+}
+function mergeConfig(saved) {
+  if (!saved) return;
+  if (saved.ver === 2) mergeMode(MODES.out, saved);                      // 旧形式(往路のみ)
+  else if (saved.ver === CONFIG_VER && saved.modes) { mergeMode(MODES.out, saved.modes.out); mergeMode(MODES.ret, saved.modes.ret); }
+}
+const configPayload = () => ({ ver: CONFIG_VER, modes: { out: { cps: MODES.out.cps, branches: MODES.out.branches }, ret: { cps: MODES.ret.cps, branches: MODES.ret.branches } } });
+function sortTrips() { allTrips.sort((a, b) => b.createdAt - a.createdAt); trips = allTrips.filter((t) => !t.deleted && !t.archived); }
+function pickActive() {
+  for (const md of ["out", "ret"]) {
+    if (trips.some((t) => t.id === activeIds[md])) continue;
+    const latest = trips.find((t) => (t.mode || "out") === md);
+    activeIds[md] = (latest && !isDone(latest) && Date.now() - latest.createdAt < 12 * 3600e3) ? latest.id : null;
+  }
+}
+function chooseMode() {
+  const inprog = ["out", "ret"].find((md) => { const t = trips.find((x) => x.id === activeIds[md]); return t && !isDone(t); });
+  recMode = inprog || (new Date().getHours() < 12 ? "out" : "ret");
+}
+function persistTrip(trip) {
+  trip.rev = Date.now();
+  lsSet("commute.trips", allTrips);
+  return store.saveTrip(trip);
+}
+
+async function initStore() {
+  const cached = lsGet("commute.trips");
+  if (Array.isArray(cached)) allTrips = cached;
+  const sc = lsGet("commute.sheetTrips"); if (sc && Array.isArray(sc.out) && Array.isArray(sc.ret)) sheetTrips = sc;
+  mergeConfig(lsGet("commute.config"));
+  sortTrips(); pickActive(); chooseMode(); render();
+  let db = null;
+  try { db = window.claude && await window.claude.use("db"); } catch { db = null; }
+  if (!db) return;
+  saveMode = "cloud";
+  const queue = {};
+  const chain = (key, fn) => (queue[key] = (queue[key] || Promise.resolve()).then(fn).catch(() => { saveMode = "local"; render(); }));
+  store = {
+    saveTrip: (trip) => chain(trip.id, () => db.collection("trips").doc(trip.id).set(trip)),
+    deleteTrip: (id) => chain(id, () => db.collection("trips").doc(id).delete()),
+    saveConfig: () => chain("config", () => db.collection("settings").doc("config").set(configPayload()))
+  };
+  db.collection("settings").doc("config").onSnapshot((snap) => { if (snap.exists) { mergeConfig(JSON.parse(JSON.stringify(snap.data()))); lsSet("commute.config", configPayload()); render(); } });
+  let first = true;
+  db.collection("trips").onSnapshot((snap) => {
+    // クラウドから届いたデータは書き換え不可のことがあるので、必ず複製して使う(これをしないと、ボタンを押しても「object is not extensible」で動かなくなる)
+    const remote = snap.docs.map((d) => { try { return JSON.parse(JSON.stringify(d.data())); } catch { return null; } }).filter((r) => r && r.id);
+    const remoteIds = new Set(remote.map((r) => r.id));
+    // local edits win when they are newer than (or as new as) the server copy; unsent local trips are kept
+    const merged = remote.map((r) => { const l = allTrips.find((t) => t.id === r.id); return l && (l.rev || 0) >= (r.rev || 0) ? l : r; });
+    const localOnly = allTrips.filter((l) => !remoteIds.has(l.id));
+    if (first) localOnly.forEach((l) => store.saveTrip(l));
+    allTrips = merged.concat(localOnly);
+    first = false;
+    lsSet("commute.trips", allTrips);
+    sortTrips(); pickActive(); render();
+  }, () => { saveMode = "local"; render(); });
+}
+
+/* ---------- Google Sheets ---------- */
+const ERR_HINT = {
+  needs_reauth: "Googleとの連携の有効期限が切れています。claude.aiの「設定 → コネクタ」で Google Sheets を再接続してください",
+  server_not_connected: "Google Sheets のコネクタが見つかりません。claude.aiの「設定 → コネクタ」で Google Sheets を追加・接続してください",
+  selection_required: "Google Sheets のコネクタが複数あり、どれを使うか選ばれていません。ページを開き直して選択してください",
+  server_not_found: "Google Sheets のコネクタが見つかりません。「設定 → コネクタ」を確認してください",
+  not_in_manifest: "このページから Google Sheets を使う許可がありません (許可しなかった、またはオフにされています)。下の「連携を確認・許可する」を押してください",
+  not_granted: "この画面ではスプレッドシート連携が許可されていません。ページを開き直してください",
+  capability_disabled: "この画面ではスプレッドシート連携を使えません。ページを開き直してください",
+  blocked_by_policy: "組織の設定で Google Sheets の利用が制限されています",
+  approval_required: "組織の設定で、Google Sheets の利用に承認が必要になっています",
+  server_unavailable: "Google Sheets に一時的に接続できません。少し待ってからもう一度押してください",
+  upstream_error: "Google Sheets への接続でエラーが起きました。少し待ってからもう一度押してください"
+};
+const errMsg = (e) => {
+  if (!e) return "不明なエラー";
+  const h = ERR_HINT[e.code];
+  return h ? `${h} [${e.code}]` : ((e.code ? e.code + ": " : "") + (e.message || ""));
+};
+const errBlock = (err) => `<span style="color:var(--warn)">シートを読み込めませんでした: ${esc(err)}</span> <button class="btn" data-act="mcpperm">${IN_CLAUDE ? "連携を確認・許可する" : "接続設定を開く"}</button>`;
+async function mcpPermission() {
+  if (!IN_CLAUDE) { tab = "set"; render(); return; }
+  try {
+    const perm = window.claude && await window.claude.use("permissions");
+    if (perm && perm.request) await perm.request(["mcp:Google Sheets"]);
+  } catch (e) {}
+  if (tab === "fuel") loadFuel(true); else if (tab === "maint") loadMaint(true); else loadSheet(recMode, true);
+}
+/* ---- claude.ai の外 (GitHub Pages など) では、Google Apps Script の窓口を通してシートに読み書きする ---- */
+const IN_CLAUDE = typeof window !== "undefined" && !!window.claude;
+const gasCfg = () => ({ url: (localStorage.getItem("log.gasUrl") || "").trim(), token: (localStorage.getItem("log.token") || "").trim() });
+async function gasCall(tool, input) {
+  const c = gasCfg();
+  if (!c.url || !c.token) throw new Error("「設定」タブで、シートの窓口 (GASのURL) と合言葉を入れてください");
+  let res;
+  try {
+    res = await fetch(c.url, { method: "POST", headers: { "Content-Type": "text/plain;charset=utf-8" }, body: JSON.stringify({ token: c.token, tool, args: input }), redirect: "follow" });
+  } catch (e) { throw new Error("通信できませんでした (電波や、GASのURLを確かめてください)"); }
+  let j; try { j = await res.json(); } catch (e) { throw new Error("窓口の返事を読み取れませんでした (GASの公開設定を確かめてください)"); }
+  if (j && j.error) throw new Error(j.error);
+  return j;
+}
+async function sheetCall(tool, input) {
+  if (!IN_CLAUDE) return gasCall(tool, input);
+  const mcp = window.claude && await window.claude.use("mcp");
+  if (!mcp) throw new Error("この画面ではスプレッドシート連携を使えません");
+  return mcp.callTool("Google Sheets", tool, input, { cache: false });
+}
+function parseVals(res) {
+  // get_values の返事も、コネクタの更新で一段深くなることがあるので、values (または range) を持つ場所を探す
+  const find = (o, d) => {
+    if (!o || typeof o !== "object" || d > 4) return null;
+    if (Array.isArray(o.values) || typeof o.range === "string") return o;
+    for (const k of ["payload", "structuredContent", "content", "result", "data"]) { const r = find(o[k], d + 1); if (r) return r; }
+    return null;
+  };
+  let r = find(res, 0);
+  if (!r) { try { r = find(JSON.parse(res.content.find((x) => x.type === "text").text), 0); } catch {} }
+  if (!r) throw new Error("シートの返事を読み取れませんでした");   // 読めないまま「空のシート」とみなして、1行目に書き込むことがないようにする
+  return Array.isArray(r.values) ? r.values : [];
+}
+function sheetRow(trip) {
+  const m = modeOf(trip);
+  const T = (id) => trip.t[id] ? fmtTime(trip.t[id], true) : "";
+  const cells = [trip.date];
+  m.cps.forEach((cp) => { m.branches.filter((b) => b.before === cp.id).forEach((b) => cells.push(trip.b[b.id] || "")); cells.push(T(cp.id)); });
+  for (let s = 0; s < m.cps.length - 1; s++) { const x = lossMin(trip, s); cells.push(x > 0 ? Math.round(x * 10) / 10 : ""); }
+  return cells;
+}
+const lastCol = (n) => String.fromCharCode(64 + n);
+async function syncTrip(id) {
+  const trip = trips.find((t) => t.id === id); if (!trip || recIdx(trip).length < 2) return;
+  const tab = modeOf(trip).tab;
+  sheetState[id] = "sending"; render();
+  try {
+    let row = trip.sheetRow;
+    if (row) {
+      const cur = parseVals(await sheetCall("get_values", { spreadsheetId: SHEET_ID, range: `${tab}!A${row}:${lastColOf(modeOf(trip))}${row}` }));
+      const hm = (x) => { const m = String(x || "").match(/(\d+):(\d+)/); return m ? +m[1] * 60 + +m[2] : null; };
+      const want = hm(fmtTime(startMs(trip), false));
+      const same = cur[0] && cur[0][0] === trip.date && cur[0].slice(1).some((c) => hm(c) === want);
+      if (!same) row = null;   // that row is empty, moved, or belongs to another trip: append a new one
+    }
+    if (!row) {
+      const col = parseVals(await sheetCall("get_values", { spreadsheetId: SHEET_ID, range: `${tab}!A:A` }));
+      row = col.length + 1;
+      if (row < 3) throw new Error("シートの行数が想定と違うので、書き込みを止めました");
+    }
+    const vals = sheetRow(trip);
+    await sheetCall("update_values", { spreadsheetId: SHEET_ID, range: `${tab}!A${row}:${lastCol(vals.length)}${row}`, values: [vals] });
+    trip.sheetRow = row; trip.sheetAt = Date.now();
+    sheetState[id] = "ok"; archiveTrip(trip);
+  } catch (e) { sheetState[id] = "err"; sheetErr[id] = errMsg(e); }
+  render();
+}
+/* シートに書けた記録は、アプリ側では中身を捨てて目印だけ残す(他の端末のキャッシュから復活しないように) */
+function archiveTrip(trip) {
+  const mode = trip.mode || "out";
+  lastDone[mode] = JSON.parse(JSON.stringify({ ...trip, archived: true }));
+  const tomb = { id: trip.id, mode, date: trip.date, createdAt: trip.createdAt, rev: Date.now(), archived: true, sheetRow: trip.sheetRow };
+  const i = allTrips.findIndex((t) => t.id === trip.id);
+  if (i >= 0) allTrips[i] = tomb; else allTrips.push(tomb);
+  lsSet("commute.trips", allTrips);
+  store.saveTrip(tomb);
+  sheetLoad[mode].at = 0;
+  sortTrips();
+}
+
+/* ---- シートからの読み込み(履歴・統計の元データ) ---- */
+const lastColOf = (m) => lastCol(1 + m.cps.length + m.branches.length + (m.cps.length - 1));
+/* get_spreadsheet の返事は、コネクタの更新で「sheets」が一段深い場所 (content の中など) に入ることがあるので、どこにあっても見つける */
+const asJson = (res) => {
+  const find = (o, d) => {
+    if (!o || typeof o !== "object" || d > 4) return null;
+    if (Array.isArray(o.sheets)) return o;
+    for (const k of ["payload", "structuredContent", "content", "result", "data"]) { const r = find(o[k], d + 1); if (r) return r; }
+    return null;
+  };
+  let r = find(res, 0);
+  if (r) return r;
+  try { const t = res.content.find((x) => x.type === "text").text; r = find(JSON.parse(t), 0); if (r) return r; } catch {}
+  return null;
+};
+function dateFromCell(ev) {
+  if (!ev) return null;
+  if (ev.numberValue != null) { const u = new Date(Date.UTC(1899, 11, 30) + Math.floor(ev.numberValue) * 86400000); return new Date(u.getUTCFullYear(), u.getUTCMonth(), u.getUTCDate()); }
+  const m = ev.stringValue && ev.stringValue.match(/(\d{4})\D(\d{1,2})\D(\d{1,2})/);
+  return m ? new Date(+m[1], +m[2] - 1, +m[3]) : null;
+}
+function timeFromCell(ev, base) {
+  if (!ev || !base) return null;
+  let sec = null;
+  if (ev.numberValue != null) sec = Math.round((ev.numberValue % 1) * 86400);
+  else if (ev.stringValue) { const m = ev.stringValue.match(/(\d+):(\d+)(?::(\d+))?/); if (m) sec = +m[1] * 3600 + +m[2] * 60 + +(m[3] || 0); }
+  return sec == null ? null : base.getTime() + sec * 1000;
+}
+function rowToTrip(mode, cells, rowNo) {
+  const m = MODES[mode];
+  const base = dateFromCell(cells[0]);
+  if (!base) return null;
+  const t = {}, b = {}, loss = [];
+  let k = 1, prevMs = null;
+  m.cps.forEach((cp) => {
+    m.branches.filter((x) => x.before === cp.id).forEach((x) => { const v = cells[k++]; if (v && v.stringValue) b[x.id] = v.stringValue; });
+    let ms = timeFromCell(cells[k++], base);
+    if (ms != null) {
+      // シートの時刻は時刻だけで日付を持たない。前の地点より早い時刻に戻ったら、日付をまたいだとみなして翌日にする
+      while (prevMs != null && ms < prevMs) ms += 86400000;
+      t[cp.id] = ms; prevMs = ms;
+    }
+  });
+  for (let s = 0; s < m.cps.length - 1; s++) { const v = cells[k++]; loss.push(v && v.numberValue > 0 ? v.numberValue : 0); }
+  const tv = Object.values(t); if (!tv.length) return null;
+  const t0 = Math.min(...tv);
+  const detours = [];
+  loss.forEach((min, s) => { if (min > 0) { const st = t[m.cps[s].id] || t0; detours.push({ seg: s, start: st, end: st + Math.round(min * 60000) }); } });
+  return { id: `s-${mode}-${rowNo}`, mode, date: fmtDate(base.getTime()), createdAt: t0, t, b, detours, fromSheet: true, sheetRow: rowNo };
+}
+async function loadSheet(mode, force) {
+  const st = sheetLoad[mode];
+  if (st.st === "loading") return;
+  if (!force && st.st === "ok" && Date.now() - st.at < 60000) return;
+  st.st = "loading"; st.err = ""; render();
+  try {
+    const m = MODES[mode];
+    const res = await sheetCall("get_spreadsheet", { spreadsheetId: SHEET_ID, ranges: [`${m.tab}!A3:${lastColOf(m)}3000`], includeGridData: true, fields: ["sheets.data.startRow", "sheets.data.rowData.values.effectiveValue"] });
+    const j = asJson(res);
+    if (!j || !j.sheets) throw new Error("シートの内容を読み取れませんでした");
+    const data = (j.sheets[0] && j.sheets[0].data && j.sheets[0].data[0]) || {};
+    const start = data.startRow || 0;
+    const out = [];
+    (data.rowData || []).forEach((row, i) => {
+      const cells = (row.values || []).map((v) => (v && v.effectiveValue) || null);
+      const tr = rowToTrip(mode, cells, start + 1 + i);
+      if (tr) out.push(tr);
+    });
+    sheetTrips[mode] = out; lsSet("commute.sheetTrips", sheetTrips);
+    st.st = "ok"; st.at = Date.now();
+  } catch (e) { st.st = "err"; st.err = errMsg(e); }
+  render();
+}
+function findTrip(id) { return trips.find((t) => t.id === id) || sheetTrips.out.find((t) => t.id === id) || sheetTrips.ret.find((t) => t.id === id); }
+/* 一時停止の時間を直す(記録ミス用)。シートに載っている記録は、行を確かめてから損失の列だけ書き換える */
+async function savePause(mins) {
+  if (!pauseEdit || pauseEdit.busy) return;
+  const { id, si, ei } = pauseEdit, trip = findTrip(id); if (!trip) { pauseEdit = null; renderModal(); return; }
+  const m = modeOf(trip), mode = trip.mode || "out";
+  const prev = JSON.stringify(trip.detours || []);
+  const apply = () => {
+    trip.detours = (trip.detours || []).filter((d) => !(d.seg >= si && d.seg < ei));
+    if (mins > 0) { const st = trip.t[m.cps[si].id] || startMs(trip); trip.detours.push({ seg: si, start: st, end: st + Math.round(mins * 60000) }); }
+  };
+  if (trip.sheetRow) {
+    pauseEdit.busy = true; pauseEdit.err = ""; renderModal();
+    try {
+      const row = trip.sheetRow, first = 1 + m.cps.length + m.branches.length + 1;
+      const cur = parseVals(await sheetCall("get_values", { spreadsheetId: SHEET_ID, range: `${m.tab}!A${row}:${lastColOf(m)}${row}` }));
+      const hm = (x) => { const k = String(x || "").match(/(\d+):(\d+)/); return k ? +k[1] * 60 + +k[2] : null; };
+      const want = hm(fmtTime(startMs(trip), false));
+      const same = cur[0] && cur[0][0] === trip.date && cur[0].slice(1).some((c) => hm(c) === want);
+      if (!same) throw new Error("シートのその行の中身が違っています。再読み込みしてからやり直してください");
+      apply();
+      const vals = []; for (let s = 0; s < m.cps.length - 1; s++) { const x = lossMin(trip, s); vals.push(x > 0 ? Math.round(x * 10) / 10 : ""); }
+      await sheetCall("update_values", { spreadsheetId: SHEET_ID, range: `${m.tab}!${lastCol(first)}${row}:${lastCol(first + vals.length - 1)}${row}`, values: [vals] });
+      lsSet("commute.sheetTrips", sheetTrips);
+      if (trips.includes(trip)) persistTrip(trip);
+    } catch (e) { trip.detours = JSON.parse(prev); if (pauseEdit) { pauseEdit.busy = false; pauseEdit.err = "修正できませんでした: " + errMsg(e); } renderModal(); return; }
+  } else { apply(); persistTrip(trip); }
+  pauseEdit = null; render();
+}
+/* 履歴から、シートの記録を消す(その行を空にする。行そのものは残るので、他の行の位置はずれない) */
+async function deleteSheetTrip(id) {
+  const trip = sheetTrips[recMode].find((t) => t.id === id); if (!trip || delBusy) return;
+  const mode = trip.mode, m = MODES[mode], row = trip.sheetRow;
+  const rng = `${m.tab}!A${row}:${lastColOf(m)}${row}`;
+  delBusy = id; delMsg = ""; render();
+  try {
+    const cur = parseVals(await sheetCall("get_values", { spreadsheetId: SHEET_ID, range: rng }));
+    const hm = (x) => { const k = String(x || "").match(/(\d+):(\d+)/); return k ? +k[1] * 60 + +k[2] : null; };
+    const want = hm(fmtTime(startMs(trip), false));
+    const same = cur[0] && cur[0][0] === trip.date && cur[0].slice(1).some((c) => hm(c) === want);
+    if (!same) throw new Error("シートのその行の中身が違っています。再読み込みしてからやり直してください");
+    const ncol = 1 + m.cps.length + m.branches.length + (m.cps.length - 1);
+    await sheetCall("update_values", { spreadsheetId: SHEET_ID, range: rng, values: [Array(ncol).fill("")] });
+    sheetTrips[mode] = sheetTrips[mode].filter((t) => t.id !== id); lsSet("commute.sheetTrips", sheetTrips);
+    if (lastDone[mode] && lastDone[mode].sheetRow === row) { lastDone[mode] = null; activeIds[mode] = null; }
+    if (openHist === id) openHist = null;
+    delMsg = `${row} 行目の記録をシートから消しました`;
+  } catch (e) { delMsg = "削除できませんでした: " + errMsg(e); }
+  delBusy = null; confirmDel = null; render();
+  loadSheet(mode, true);
+}
+/* 履歴・統計の対象: シートの確定済み記録 + まだシートに書けていない到着済みの記録 */
+function statTrips() {
+  const mt = histTrips();
+  return statScope === "all" ? mt : mt.filter((t) => (statScope === "commute") === isCommute(t));
+}
+function histTrips() {
+  const unsent = trips.filter((t) => (t.mode || "out") === recMode && isDone(t) && recIdx(t).length >= 2);
+  return unsent.concat(sheetTrips[recMode]).sort((a, b) => b.createdAt - a.createdAt);
+}
+
+async function sheetCheck() {
+  sheetCheckMsg = "確認中…"; render();
+  try {
+    const out = [];
+    for (const md of ["out", "ret"]) {
+      const r = await sheetCall("get_values", { spreadsheetId: SHEET_ID, range: `${MODES[md].tab}!A1:A3` });
+      out.push(`${MODES[md].tab}: ${parseVals(r).length}行`);
+    }
+    sheetCheckMsg = "接続できました (" + out.join(", ") + ")";
+  } catch (e) { sheetCheckMsg = "接続できません: " + errMsg(e); }
+  render();
+}
+function sheetStatus(trip) {
+  const st = sheetState[trip.id];
+  if (st === "sending") return "シートに送信中…";
+  if (st === "err") return `<span style="color:var(--warn)">シートに送れませんでした (${esc(sheetErr[trip.id] || "")})</span>`;
+  if (trip.sheetRow) return `シートの ${trip.sheetRow} 行目に追加しました`;
+  return startMs(trip) ? "シート未送信" : "";
+}
+
+/* ---------- trip logic ---------- */
+/* 区間 = 記録された隣り合うチェックポイントの組 (si→ei)。一時停止は「直前に通過した地点の番号 seg」で持つので、si <= seg < ei の分が区間の一時停止 */
+function lossMin(trip, si, ei) {
+  if (ei == null) ei = si + 1;
+  return (trip.detours || []).filter((d) => d.seg >= si && d.seg < ei && d.end).reduce((a, d) => a + (d.end - d.start), 0) / 60000;
+}
+function segInfo(trip, si, ei) {
+  const m = modeOf(trip);
+  if (ei == null) ei = si + 1;
+  const a = trip.t[m.cps[si].id], b = trip.t[m.cps[ei].id];
+  if (!a || !b || b <= a) return null;
+  const gross = (b - a) / 60000, loss = lossMin(trip, si, ei), net = Math.max(gross - loss, 0.1);
+  const km = m.cps[ei].km - m.cps[si].km;
+  const u = hwyUnk(trip);
+  const unk = !!(u && si < cpIdx(u[1], m) && ei > cpIdx(u[0], m));   // 距離が分からない区間は km/h を出さない
+  return { gross, loss, net, km, kmh: unk ? NaN : km / (net / 60) };
+}
+function segList(trip) {
+  const m = modeOf(trip);
+  const idx = m.cps.map((c, i) => (trip.t[c.id] ? i : -1)).filter((i) => i >= 0);
+  return idx.slice(1).map((e, k) => [idx[k], e]);
+}
+const recIdx = (trip) => modeOf(trip).cps.map((c, i) => (trip.t[c.id] ? i : -1)).filter((i) => i >= 0);
+const startMs = (trip) => { const v = Object.values(trip.t || {}).filter(Boolean); return v.length ? Math.min(...v) : null; };
+const endMs = (trip) => { const v = Object.values(trip.t || {}).filter(Boolean); return v.length ? Math.max(...v) : null; };
+const isDone = (trip) => !!(trip.t.arr || trip.finished);   // 記録を終えた(到着、または「ここで終了」)
+/* 最初に記録した地点〜最後に記録した地点。通勤以外の一部区間でも同じように出せる */
+function spanInfo(trip) {
+  const idx = recIdx(trip); if (idx.length < 2) return null;
+  const si = idx[0], ei = idx[idx.length - 1], info = segInfo(trip, si, ei);
+  return info ? { ...info, si, ei } : null;
+}
+function nextRecorded(trip, s) {
+  const m = modeOf(trip);
+  for (let i = s + 1; i < m.cps.length; i++) if (trip.t[m.cps[i].id]) return i;
+  return Math.min(s + 1, m.cps.length - 1);
+}
+const branchIdx = (m, trip) => { const o = {}; m.branches.forEach((b) => { o[b.id] = b.opts.indexOf(trip.b && trip.b[b.id]); }); return o; };
+function cpShown(mode, m, trip, cp) {
+  const f = APPLIES[mode] && APPLIES[mode][cp.id];
+  if (!trip.t[cp.id] && hwyHides(mode, trip, cp.id)) return false;
+  return !!trip.t[cp.id] || !f || f(branchIdx(m, trip), trip);
+}
+function totalInfo(trip) {
+  const a = trip.t.dep, b = trip.t.arr;
+  if (!a || !b || b <= a) return null;
+  const gross = (b - a) / 60000;
+  const loss = (trip.detours || []).filter((d) => d.end).reduce((x, d) => x + (d.end - d.start), 0) / 60000;
+  const mm = modeOf(trip); const km = mm.cps[mm.cps.length - 1].km;
+  return { gross, loss, net: gross - loss, km, kmh: hwyUnk(trip) ? NaN : km / (Math.max(gross - loss, 0.1) / 60) };
+}
+function newTrip() {
+  const now = Date.now();
+  const trip = { id: "t" + now, mode: recMode, date: fmtDate(now), createdAt: now, t: {}, b: {}, detours: [] };
+  allTrips.unshift(trip); sortTrips(); activeIds[recMode] = trip.id; return trip;
+}
+function deriveBridge(trip) {
+  if ((trip.mode || "out") !== "ret" || trip.archived) return;
+  const br = MODES.ret.branches.find((b) => b.id === "r2");
+  if (trip.t.shf) trip.b.r2 = br.opts[1];
+  else if (trip.t.arr && trip.t.ish) trip.b.r2 = br.opts[0];
+  else delete trip.b.r2;
+}
+function recordCp(id) {
+  let trip = active();
+  if (!trip) trip = newTrip();                       // どの地点からでも始められる(通勤以外の一部区間)
+  if (trip.archived || trip.finished) return;
+  if (trip.t[id]) return;
+  const nowMs = Date.now();
+  (trip.detours || []).forEach((d) => { if (!d.end) d.end = nowMs; });   // チェックポイントを通過した = 一時停止は終わっている
+  trip.t[id] = nowMs;
+  deriveBridge(trip);
+  persistTrip(trip); render();
+  if (id === "arr") syncTrip(trip.id);
+}
+function finishTrip() {
+  const trip = active(); if (!trip || trip.archived || recIdx(trip).length < 2) return;
+  trip.finished = true; persistTrip(trip); render(); syncTrip(trip.id);
+}
+function pickBranch(bid, name) {
+  const trip = active(); if (!trip || trip.archived) return;
+  if (trip.b[bid] === name) delete trip.b[bid]; else trip.b[bid] = name;
+  persistTrip(trip); render();
+}
+function toggleDetour() {
+  const trip = active(); if (!trip || startMs(trip) == null || trip.archived || trip.finished) return;
+  trip.detours = trip.detours || [];
+  const open = trip.detours.find((d) => !d.end);
+  if (open) open.end = Date.now();
+  else {
+    const cps = modeOf(trip).cps; let last = 0; cps.forEach((c, i) => { if (trip.t[c.id]) last = i; });
+    trip.detours.push({ start: Date.now(), end: null, seg: Math.min(last, cps.length - 2) });
+  }
+  persistTrip(trip); render();
+}
+
+/* ---------- statistics ---------- */
+function mean(a) { return a.reduce((x, y) => x + y, 0) / a.length; }
+function sd(a) { if (a.length < 2) return null; const m = mean(a); return Math.sqrt(a.reduce((x, y) => x + (y - m) ** 2, 0) / (a.length - 1)); }
+function lgamma(x) { const c = [76.18009172947146, -86.50532032941677, 24.01409824083091, -1.231739572450155, 0.1208650973866179e-2, -0.5395239384953e-5]; let y = x, t = x + 5.5; t -= (x + .5) * Math.log(t); let s = 1.000000000190015; for (const ci of c) s += ci / ++y; return -t + Math.log(2.5066282746310005 * s / x); }
+function betacf(a, b, x) {
+  const FP = 1e-30; const qab = a + b, qap = a + 1, qam = a - 1; let c = 1, d = 1 - qab * x / qap; if (Math.abs(d) < FP) d = FP; d = 1 / d; let h = d;
+  for (let m = 1; m <= 200; m++) {
+    const m2 = 2 * m; let aa = m * (b - m) * x / ((qam + m2) * (a + m2));
+    d = 1 + aa * d; if (Math.abs(d) < FP) d = FP; c = 1 + aa / c; if (Math.abs(c) < FP) c = FP; d = 1 / d; h *= d * c;
+    aa = -(a + m) * (qab + m) * x / ((a + m2) * (qap + m2));
+    d = 1 + aa * d; if (Math.abs(d) < FP) d = FP; c = 1 + aa / c; if (Math.abs(c) < FP) c = FP; d = 1 / d; const del = d * c; h *= del; if (Math.abs(del - 1) < 3e-12) break;
+  }
+  return h;
+}
+function ibeta(x, a, b) {
+  if (x <= 0) return 0; if (x >= 1) return 1;
+  const bt = Math.exp(lgamma(a + b) - lgamma(a) - lgamma(b) + a * Math.log(x) + b * Math.log(1 - x));
+  return x < (a + 1) / (a + b + 2) ? bt * betacf(a, b, x) / a : 1 - bt * betacf(b, a, 1 - x) / b;
+}
+function welch(a, b) {
+  if (a.length < 2 || b.length < 2) return null;
+  const ma = mean(a), mb = mean(b), va = sd(a) ** 2, vb = sd(b) ** 2, se2 = va / a.length + vb / b.length;
+  if (se2 === 0) return null;
+  const t = (ma - mb) / Math.sqrt(se2);
+  const df = se2 ** 2 / ((va / a.length) ** 2 / (a.length - 1) + (vb / b.length) ** 2 / (b.length - 1));
+  return { t, df, p: ibeta(df / (df + t * t), df / 2, .5) };
+}
+
+/* 比較カードの定義: 同じ区間 (si→ei) の実走時間を group(trip) で分けて比べる */
+function cmpList(mode) {
+  const m = MODES[mode], ci = (id) => cpIdx(id, m);
+  const byBranch = (br, si, ei, title, note) => ({ title: title || `${br.name}: ${br.opts[0]} vs ${br.opts[1]}`, note, si, ei, labels: br.opts, group: (t) => t.b[br.id] });
+  if (mode === "out") {
+    return m.branches.flatMap((br) => {
+      const si = ci(br.before) - 1, ei = ci(br.before);
+      if (br.opts.length <= 2) return [byBranch(br, si, ei)];
+      // 3経路以上: 最初の2つは分岐の先の共通地点まで比べ、全経路は新宿駅まで通しで比べる
+      const two = { ...br, opts: br.opts.slice(0, 2) };
+      return [byBranch(two, si, ei), { title: `${br.name}: ${br.opts.join("・")} (自宅→新宿駅)`, note: "高速は途中の地点を通らないので、新宿駅までの通しで比べます", si: ci("dep"), ei: ci("shj"), labels: br.opts, group: (t) => t.b[br.id] }];
+    });
+  }
+  const [, r1, r2] = m.branches;
+  const route4 = [];
+  r1.opts.forEach((a) => r2.opts.forEach((b) => route4.push(`${a}・${b}`)));
+  const [r0] = m.branches;
+  return [
+    { ...byBranch(r0, ci("shj"), ci("arr"), `${r0.name}: ${r0.opts[0]} vs ${r0.opts[1]} (新宿駅→自宅)`, `高速は途中の地点を通らないので、自宅までの通しで比べます。高速以外の記録(未選択の過去分を含む)はすべて${r0.opts[1]}側に数えます`), group: (t) => (t.b.r0 === r0.opts[0] ? r0.opts[0] : r0.opts[1]) },
+    byBranch(r1, ci("sak"), ci("ish"), `${r1.name}: ${r1.opts[0]} vs ${r1.opts[1]} (下石原まで)`, `${r2.opts[0]}・${r2.opts[1]}どちらの経路も含みます`),
+    byBranch(r1, ci("sak"), ci("shf"), `${r1.name}: ${r1.opts[0]} vs ${r1.opts[1]} (新府中甲州まで)`),
+    byBranch(r2, ci("ish"), ci("arr"), `${r2.name}: ${r2.opts[0]} vs ${r2.opts[1]} (下石原から)`, `下石原を通る経路のみ (${r1.opts[0]}・${r2.opts[1]} と ${r2.opts[0]})`),
+    byBranch(r1, ci("sak"), ci("arr"), `${r1.name}: ${r1.opts[0]} vs ${r1.opts[1]} (桜上水→自宅)`, "橋の違いも混ざった全体比較"),
+    byBranch(r2, ci("sak"), ci("arr"), `${r2.name}: ${r2.opts[0]} vs ${r2.opts[1]} (桜上水→自宅)`, "道路の違いも混ざった全体比較"),
+    { title: "4経路の比較 (桜上水→自宅)", si: ci("sak"), ei: ci("arr"), labels: route4, group: (t) => (t.b[r1.id] && t.b[r2.id] ? `${t.b[r1.id]}・${t.b[r2.id]}` : null) }
+  ];
+}
+function runCmp(mode, c) {
+  const groups = c.labels.map((name) => ({ name, v: [] }));
+  statTrips().forEach((trip) => {
+    const g = groups.find((x) => x.name === c.group(trip));
+    const info = segInfo(trip, c.si, c.ei);
+    if (g && info) g.v.push(info.net);
+  });
+  return groups;
+}
+
+function strip(groups) {
+  const all = groups.flatMap((g) => g.v); if (!all.length) return "";
+  let lo = Math.min(...all), hi = Math.max(...all); const padv = Math.max((hi - lo) * 0.12, 0.5); lo -= padv; hi += padv;
+  // 行ごとに「ラベル・点・平均の印」を同じ高さ(行の中心)に置く。ラベルは左の列に入れ、長い名前は「・」で2行にする
+  const lines = (n) => String(n).split("・");
+  const maxCh = Math.max(...groups.flatMap((g) => lines(g.name).map((l) => l.length)));
+  const W = 320, L = Math.min(Math.max(maxCh * 11 + 10, 44), 120), R = 10, PITCH = 36, TOP = 22, H = TOP + groups.length * PITCH + 22;
+  const x = (v) => L + (v - lo) / (hi - lo) * (W - L - R);
+  const step = (hi - lo) > 20 ? 5 : (hi - lo) > 8 ? 2 : 1;
+  let ticks = ""; for (let v = Math.ceil(lo / step) * step; v <= hi; v += step) ticks += `<line x1="${x(v)}" x2="${x(v)}" y1="${TOP - 4}" y2="${TOP + groups.length * PITCH}" stroke="var(--line)"/><text x="${x(v)}" y="${H - 6}" text-anchor="middle">${v}</text>`;
+  const rows = groups.map((g, i) => {
+    const y = TOP + i * PITCH + PITCH / 2; const m = g.v.length ? mean(g.v) : null;
+    const ls = lines(g.name);
+    const label = ls.map((t, k) => `<text x="0" y="${y + (k - (ls.length - 1) / 2) * 13}" dy=".35em" style="fill:var(--fg);font-size:11px">${esc(t)}</text>`).join("");
+    return `<line x1="${L}" x2="${W - R}" y1="${y}" y2="${y}" stroke="var(--line)" stroke-opacity=".6"/>` + label +
+      g.v.map((v) => `<circle cx="${x(v)}" cy="${y}" r="5" fill="var(--accent)" fill-opacity=".55"/>`).join("") +
+      (m != null ? `<line x1="${x(m)}" x2="${x(m)}" y1="${y - 12}" y2="${y + 12}" stroke="var(--fg)" stroke-width="2.5"/>` : "");
+  }).join("");
+  return `<svg viewBox="0 0 ${W} ${H}" width="100%" role="img" aria-label="区間所要時間(分)の分布">${ticks}${rows}<text x="${W - R}" y="10" text-anchor="end">分 (実走) ● 各回 ┃ 平均</text></svg>`;
+}
+
+
+/* ---------- 給油・燃費 (記録の本体は REC給油 シート) ---------- */
+const FUEL_TAB = "REC給油";
+const FUEL_BRANDS = ["ENEOS", "出光", "コスモ", "シェル", "キグナス", "JA-SS"];
+let fuelRows = (lsGet("commute.fuel") || []);
+const fuelLoad = { st: "idle", at: 0, err: "" };
+let fuelBusy = false, fuelMsg = "";
+/* 貸出の記録 (REC貸出: A貸出日 B貸出時メーター C返却時メーター D返却日 E メモ)。満タンで貸して満タンで返してもらう前提で、その間の距離は燃費から除く */
+const LOAN_TAB = "REC貸出";
+let loanRows = (lsGet("commute.loans") || []);
+let loanBusy = false, loanMsg = "";
+async function loadLoans() {
+  try {
+    const res = await sheetCall("get_spreadsheet", { spreadsheetId: SHEET_ID, ranges: [`${LOAN_TAB}!A2:E500`], includeGridData: true, fields: ["sheets.data.startRow", "sheets.data.rowData.values.effectiveValue"] });
+    const j = asJson(res); if (!j || !j.sheets) return;
+    const data = (j.sheets[0] && j.sheets[0].data && j.sheets[0].data[0]) || {};
+    const start = data.startRow || 1, out = [];
+    (data.rowData || []).forEach((row, i) => {
+      const c = (row.values || []).map((v) => (v && v.effectiveValue) || null);
+      const base = dateFromCell(c[0]); const from = c[1] && c[1].numberValue;
+      if (!base || from == null) return;
+      out.push({ date: base.getTime(), from, to: c[2] && c[2].numberValue != null ? c[2].numberValue : null, sheetRow: start + 1 + i });
+    });
+    loanRows = out; lsSet("commute.loans", loanRows);
+  } catch (e) { loanMsg = "貸出の記録を読み込めませんでした: " + errMsg(e); }
+}
+async function lendStart() {
+  if (loanBusy) return;
+  const from = numOf(fuelDraft.lendFrom);
+  if (from == null) { loanMsg = "貸すときのメーターを入れてください"; render(); return; }
+  if (document.activeElement && document.activeElement.blur) document.activeElement.blur();
+  loanBusy = true; loanMsg = "シートに保存中…"; render();
+  try {
+    const col = parseVals(await sheetCall("get_values", { spreadsheetId: SHEET_ID, range: `${LOAN_TAB}!A:A` }));
+    const row = col.length + 1;
+    await sheetCall("update_values", { spreadsheetId: SHEET_ID, range: `${LOAN_TAB}!A${row}:C${row}`, values: [[todayInput().replace(/-/g, "/"), from, ""]] });
+    fuelDraft.lendFrom = ""; lsSet("commute.fuelDraft", fuelDraft);
+    loanMsg = `貸出を記録しました (シートの ${row} 行目)`;
+    loanBusy = false; await loadLoans();
+  } catch (e) { loanMsg = "保存できませんでした: " + errMsg(e); loanBusy = false; }
+  render();
+}
+async function lendPast() {
+  if (loanBusy) return;
+  const d = fuelDraft, from = numOf(d.pastFrom), to = numOf(d.pastTo);
+  if (from == null || to == null || to <= from) { loanMsg = "貸出時と返却時のメーターを入れてください (返却時 > 貸出時)"; render(); return; }
+  if (document.activeElement && document.activeElement.blur) document.activeElement.blur();
+  const d1 = (d.pastFromDate || todayInput()).replace(/-/g, "/"), d2 = (d.pastToDate || todayInput()).replace(/-/g, "/");
+  loanBusy = true; loanMsg = "シートに保存中…"; render();
+  try {
+    const col = parseVals(await sheetCall("get_values", { spreadsheetId: SHEET_ID, range: `${LOAN_TAB}!A:A` }));
+    const row = col.length + 1;
+    await sheetCall("update_values", { spreadsheetId: SHEET_ID, range: `${LOAN_TAB}!A${row}:D${row}`, values: [[d1, from, to, d2]] });
+    fuelDraft.pastFrom = ""; fuelDraft.pastTo = ""; lsSet("commute.fuelDraft", fuelDraft);
+    loanMsg = `貸出済みの記録を保存しました。貸出分 ${(to - from).toFixed(0)} km は燃費から除きます (シートの ${row} 行目)`;
+    loanBusy = false; await loadLoans();
+  } catch (e) { loanMsg = "保存できませんでした: " + errMsg(e); loanBusy = false; }
+  render();
+}
+async function lendEnd() {
+  if (loanBusy) return;
+  const open = loanRows.filter((l) => l.to == null).sort((a, b) => b.date - a.date)[0]; if (!open) return;
+  const to = numOf(fuelDraft.lendTo);
+  if (to == null || to <= open.from) { loanMsg = `返却時のメーターは貸出時(${open.from} km)より大きい値を入れてください`; render(); return; }
+  if (document.activeElement && document.activeElement.blur) document.activeElement.blur();
+  loanBusy = true; loanMsg = "シートに保存中…"; render();
+  try {
+    await sheetCall("update_values", { spreadsheetId: SHEET_ID, range: `${LOAN_TAB}!C${open.sheetRow}:D${open.sheetRow}`, values: [[to, todayInput().replace(/-/g, "/")]] });
+    fuelDraft.lendTo = ""; lsSet("commute.fuelDraft", fuelDraft);
+    loanMsg = `返却を記録しました。貸出分 ${(to - open.from).toFixed(0)} km は次の給油の燃費から除きます`;
+    loanBusy = false; await loadLoans();
+  } catch (e) { loanMsg = "保存できませんでした: " + errMsg(e); loanBusy = false; }
+  render();
+}
+const todayInput = () => { const d = new Date(); return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`; };
+let fuelDraft = Object.assign({ date: "", meter: "", liters: "", price: "", amount: "", full: true, place: "", brand: "", lendFrom: "", lendTo: "" }, lsGet("commute.fuelDraft") || {});
+const fuelLast = lsGet("commute.fuelLast") || {};
+if (!fuelDraft.place && fuelLast.place) fuelDraft.place = fuelLast.place;
+if (!fuelDraft.brand && fuelLast.brand) fuelDraft.brand = fuelLast.brand;
+const numOf = (v) => { const n = Number(String(v == null ? "" : v).replace(/[,\s]/g, "").replace(/[０-９．]/g, (c) => c === "．" ? "." : String.fromCharCode(c.charCodeAt(0) - 0xFEE0))); return isFinite(n) && String(v).trim() !== "" ? n : null; };
+const yen = (n) => "¥" + Math.round(n).toLocaleString("ja-JP");
+
+/* 燃費は「前回の給油時のメーターからの走行距離 (貸出で除外した距離を引く) ÷ 今回の給油量」。満タンでない給油が前後にある区間は「目安」にする。
+   全体の平均は、走行距離の合計 ÷ 給油量の合計なので、途中に満タンでない給油が混ざっても精度が落ちにくい */
+function fuelCalc(rows) {
+  const list = rows.slice().sort((a, b) => a.meter - b.meter || a.date - b.date);
+  return list.map((r, i) => {
+    const p = i ? list[i - 1] : null;
+    let eco = null, span = null, rough = false;
+    // 友人に貸していた間の距離(r.skip)は、満タン返しで燃料が相殺されているので、走行距離から引く
+    let skip = r.skip || 0;
+    if (p) skip += loanRows.filter((l) => l.to != null && l.from >= p.meter && l.to <= r.meter).reduce((a, l) => a + (l.to - l.from), 0);   // 前回の給油〜今回の給油の間にあった貸出
+    if (p && r.meter > p.meter && r.liters > 0 && r.meter - p.meter - skip > 0) { span = r.meter - p.meter - skip; eco = span / r.liters; rough = !(r.full && p.full); }
+    return { ...r, eco, span, rough, skip };
+  });
+}
+function rowToFuel(cells, rowNo) {
+  const base = dateFromCell(cells[0]); if (!base) return null;
+  const nv = (i) => (cells[i] && cells[i].numberValue != null ? cells[i].numberValue : null);
+  const sv = (i) => (cells[i] && cells[i].stringValue ? cells[i].stringValue.trim() : "");
+  const meter = nv(1), liters = nv(2); if (meter == null || !liters) return null;
+  const price = nv(3);
+  const amount = nv(4) != null ? nv(4) : (price != null ? Math.round(price * liters) : null);
+  const f = cells[5];
+  const full = !!(f && (f.boolValue === true || (f.stringValue && !/^[×✕xX]$/.test(f.stringValue.trim()))));
+  return { date: base.getTime(), meter, liters, price: price != null ? price : (amount != null ? amount / liters : null), amount, full, place: sv(6), brand: sv(7), skip: nv(8) > 0 ? nv(8) : 0, sheetRow: rowNo };
+}
+async function loadFuel(force) {
+  if (fuelLoad.st === "loading") return;
+  if (!force && fuelLoad.st === "ok" && Date.now() - fuelLoad.at < 60000) return;
+  fuelLoad.st = "loading"; fuelLoad.err = ""; render();
+  try {
+    const res = await sheetCall("get_spreadsheet", { spreadsheetId: SHEET_ID, ranges: [`${FUEL_TAB}!A2:I3000`], includeGridData: true, fields: ["sheets.data.startRow", "sheets.data.rowData.values.effectiveValue"] });
+    const j = asJson(res);
+    if (!j || !j.sheets) throw new Error("シートの内容を読み取れませんでした");
+    const data = (j.sheets[0] && j.sheets[0].data && j.sheets[0].data[0]) || {};
+    const start = data.startRow || 1;
+    const out = [];
+    (data.rowData || []).forEach((row, i) => { const r = rowToFuel((row.values || []).map((v) => (v && v.effectiveValue) || null), start + 1 + i); if (r) out.push(r); });
+    fuelRows = out; lsSet("commute.fuel", fuelRows);
+    fuelLoad.st = "ok"; fuelLoad.at = Date.now();
+    await loadLoans();
+  } catch (e) { fuelLoad.st = "err"; fuelLoad.err = errMsg(e); }
+  render();
+}
+const fuelEst = () => { const price = numOf(fuelDraft.price), liters = numOf(fuelDraft.liters); return price != null && liters ? Math.round(price * liters) : null; };
+function fuelEstHtml() {
+  const est = fuelEst(), rec = numOf(fuelDraft.amount);
+  if (est == null) return `<span class="muted">単価と給油量を入れると、金額を試算します</span>`;
+  let h = `試算金額 <b class="num" style="font-size:22px">${yen(est)}</b>`;
+  if (rec != null) { const df = rec - est; h += ` <span class="muted">→ レシートの金額 ${yen(rec)} で保存${df ? ` (試算との差 ${df > 0 ? "+" : "−"}${yen(Math.abs(df))})` : ""}</span>`; }
+  else h += ` <span class="muted">違っていたら、下にレシートの金額を入力してください</span>`;
+  return h;
+}
+function fuelPreview() {
+  const d = fuelDraft, meter = numOf(d.meter), liters = numOf(d.liters);
+  const parts = [];
+  if (meter != null && liters) {
+    const calc = fuelCalc(fuelRows.concat([{ date: Date.now(), meter, liters, full: d.full, _draft: true }]));
+    const me = calc.find((r) => r._draft);
+    if (me && me.eco != null) parts.push(`今回の燃費 ${me.eco.toFixed(1)} km/L (${me.span.toFixed(0)} km)${me.rough ? " 目安" : ""}`);
+  }
+  const prev = fuelRows.slice().sort((a, b) => b.meter - a.meter)[0];
+  if (meter != null && prev && meter <= prev.meter) parts.push(`⚠ 前回(${prev.meter} km)より小さい値です`);
+  return parts.join(" · ");
+}
+async function saveFuel() {
+  if (fuelBusy) return;
+  const d = fuelDraft, meter = numOf(d.meter), liters = numOf(d.liters), price = numOf(d.price);
+  if (!d.date) d.date = todayInput();
+  if (meter == null || !liters || price == null) { fuelMsg = "メーター・給油量・単価を入力してください"; if (document.activeElement) document.activeElement.blur(); render(); return; }
+  if (document.activeElement && document.activeElement.blur) document.activeElement.blur();
+  fuelBusy = true; fuelMsg = "シートに保存中…"; render();
+  try {
+    const amount = numOf(d.amount) != null ? numOf(d.amount) : Math.round(price * liters);   // レシートの金額があればそれを、なければ試算
+    const col = parseVals(await sheetCall("get_values", { spreadsheetId: SHEET_ID, range: `${FUEL_TAB}!A:A` }));
+    const row = col.length + 1;
+    const vals = [d.date.replace(/-/g, "/"), meter, liters, price, amount, d.full ? "○" : "", d.place.trim(), d.brand.trim()];
+    await sheetCall("update_values", { spreadsheetId: SHEET_ID, range: `${FUEL_TAB}!A${row}:H${row}`, values: [vals] });
+    lsSet("commute.fuelLast", { place: d.place.trim(), brand: d.brand.trim() });
+    fuelDraft = { date: "", meter: "", liters: "", price: "", amount: "", full: true, place: d.place.trim(), brand: d.brand.trim(), lendFrom: "", lendTo: "" };
+    lsSet("commute.fuelDraft", fuelDraft);
+    fuelMsg = `シートの ${row} 行目に保存しました`;
+    fuelBusy = false; fuelLoad.at = 0; await loadFuel(true);
+  } catch (e) { fuelMsg = "保存できませんでした: " + errMsg(e) + " (入力は残してあります。もう一度押してください)"; fuelBusy = false; render(); }
+}
+function lineChart(pts, fmt) {
+  if (pts.length < 2) return `<p class="muted">2回以上のデータがあると推移が出ます。</p>`;
+  const W = 320, H = 110, L = 34, R = 8, T = 8, B = 20;
+  let lo = Math.min(...pts.map((p) => p.y)), hi = Math.max(...pts.map((p) => p.y)); const pv = Math.max((hi - lo) * 0.15, 0.5); lo -= pv; hi += pv;
+  const x0 = pts[0].x, x1 = pts[pts.length - 1].x;
+  const X = (v) => L + (x1 === x0 ? 0.5 : (v - x0) / (x1 - x0)) * (W - L - R), Y = (v) => T + (1 - (v - lo) / (hi - lo)) * (H - T - B);
+  const path = pts.map((p, i) => `${i ? "L" : "M"}${X(p.x).toFixed(1)},${Y(p.y).toFixed(1)}`).join("");
+  const d = (ms) => { const t = new Date(ms); return `${t.getMonth() + 1}/${t.getDate()}`; };
+  return `<svg viewBox="0 0 ${W} ${H}" width="100%" role="img" aria-label="推移"><line x1="${L}" x2="${W - R}" y1="${Y(lo)}" y2="${Y(lo)}" stroke="var(--line)"/><text x="${L - 4}" y="${Y(hi) + 4}" text-anchor="end">${fmt(hi)}</text><text x="${L - 4}" y="${Y(lo) + 4}" text-anchor="end">${fmt(lo)}</text>
+    <path d="${path}" fill="none" stroke="var(--accent)" stroke-width="2"/>${pts.map((p) => `<circle cx="${X(p.x)}" cy="${Y(p.y)}" r="3.5" fill="${p.rough ? "var(--bg)" : "var(--accent)"}" stroke="var(--accent)" stroke-width="2"/>`).join("")}
+    <text x="${L}" y="${H - 4}" text-anchor="start">${d(x0)}</text><text x="${W - R}" y="${H - 4}" text-anchor="end">${d(x1)}</text></svg>`;
+}
+function fuelOptLists() {
+  const recent = fuelRows.slice().sort((a, b) => b.date - a.date || b.meter - a.meter);   // 最近使ったものを上に
+  return { places: [...new Set(recent.map((r) => r.place).filter(Boolean))], brands: [...new Set(recent.map((r) => r.brand).filter(Boolean).concat(FUEL_BRANDS))] };
+}
+/* プルダウンを開く直前に、最新の履歴で選択肢を作り直す(読み込み後に画面が更新されず空のままになるのを防ぐ) */
+function refreshFuelSelect(el) {
+  const L = fuelOptLists(), k = el.dataset.fsel, opts = k === "place" ? L.places : L.brands;
+  const want = ["", ...opts, "__new__"].join("\u0001");
+  const have = [...el.options].map((o) => o.value).join("\u0001");
+  if (want === have) return;
+  const cur = fuelDraft[k] || "", isNew = fuelDraft[k + "New"] || (cur && !opts.includes(cur)), sel = isNew ? "__new__" : cur;
+  el.innerHTML = `<option value="">選んでください</option>${opts.map((o) => `<option value="${esc(o)}">${esc(o)}</option>`).join("")}<option value="__new__">＋ 新しく入力</option>`;
+  el.value = sel;
+}
+["pointerdown", "touchstart", "focusin"].forEach((ev) => document.addEventListener(ev, (e) => { const el = e.target.closest && e.target.closest("[data-fsel]"); if (el) refreshFuelSelect(el); }, { passive: true }));
+function viewFuel() {
+  const d = fuelDraft;
+  const calc = fuelCalc(fuelRows);
+  const byDate = calc.slice().sort((a, b) => b.date - a.date || b.meter - a.meter);
+  const ecoRows = calc.filter((r) => r.eco != null);
+  const pooled = (xs) => { const l = xs.reduce((a, r) => a + r.liters, 0); return l ? xs.reduce((a, r) => a + r.span, 0) / l : null; };
+  const avgEco = pooled(ecoRows), recentEco = pooled(ecoRows.slice(-5));
+  const priced = fuelRows.filter((r) => r.price != null);
+  const avgPrice = priced.length ? priced.reduce((a, r) => a + r.price * r.liters, 0) / priced.reduce((a, r) => a + r.liters, 0) : null;
+  const { places, brands } = fuelOptLists();
+  const combo = (label, key, opts) => {
+    const cur = d[key] || "", isNew = d[key + "New"] || (cur && !opts.includes(cur)), sel = isNew ? "__new__" : cur;
+    return `<label class="lb">${label}<select data-fsel="${key}"><option value="">選んでください</option>${opts.map((o) => `<option value="${esc(o)}"${sel === o ? " selected" : ""}>${esc(o)}</option>`).join("")}<option value="__new__"${sel === "__new__" ? " selected" : ""}>＋ 新しく入力</option></select></label>${isNew ? `<input type="text" data-fuel="${key}" value="${esc(cur)}" placeholder="${label}を入力" autocomplete="off">` : ""}`;
+  };
+  const prev = fuelRows.slice().sort((a, b) => b.meter - a.meter)[0];
+  const ld = fuelLoad.st === "loading" ? "シートを読み込み中…" : fuelLoad.st === "err" ? errBlock(fuelLoad.err) : fuelLoad.st === "ok" ? `シートから読み込み済み (${fmtMinDur(Date.now() - fuelLoad.at)}前)` : "";
+  const form = `<div class="card"><h2>給油を記録</h2><div class="fform">
+    <div class="two"><label class="lb">日付<input type="date" data-fuel="date" value="${esc(d.date || todayInput())}"></label>
+      <label class="lb">メーター (km)<input type="number" inputmode="decimal" step="1" data-fuel="meter" value="${esc(d.meter)}" placeholder="${prev ? prev.meter : ""}"></label></div>
+    <div class="two"><label class="lb">給油量 (L)<input type="number" inputmode="decimal" step="0.01" data-fuel="liters" value="${esc(d.liters)}"></label>
+      <label class="lb">単価 (円/L)<input type="number" inputmode="decimal" step="0.1" data-fuel="price" value="${esc(d.price)}"></label></div>
+    <div id="fuel-est" style="min-height:34px">${fuelEstHtml()}</div>
+    <label class="lb">レシートの金額 (円・試算と違うときだけ入力)<input type="number" inputmode="numeric" step="1" data-fuel="amount" value="${esc(d.amount)}" placeholder="${fuelEst() != null ? fuelEst() : ""}"></label>
+    ${combo("場所", "place", places)}
+    ${combo("ブランド", "brand", brands)}
+    <label class="chk"><input type="checkbox" data-fuel="full" ${d.full ? "checked" : ""}>満タンまで給油した (燃費の精度の目印)</label>
+    <div class="fprev" id="fuel-prev">${esc(fuelPreview())}</div>
+    <div class="row"><button class="btn pri" data-act="fuelsave" ${fuelBusy ? "disabled" : ""}>シートに保存</button><span class="muted" id="fuel-msg">${esc(fuelMsg)}</span></div>
+    ${prev ? `<div class="muted">前回: ${fmtDate(prev.date)} · ${prev.meter.toLocaleString()} km</div>` : ""}
+</div></div>`;
+  const kpi = `<div class="card"><h2>燃費・価格</h2><div class="row"><button class="btn" data-act="fuelreload">シートから再読み込み</button><span class="muted">${ld}</span></div>
+    <div class="kpis"><div class="kpi"><div class="v num">${avgEco != null ? avgEco.toFixed(1) : "–"}</div><div class="l">平均燃費 km/L</div></div>
+    <div class="kpi"><div class="v num">${recentEco != null ? recentEco.toFixed(1) : "–"}</div><div class="l">直近5回の燃費 km/L</div></div>
+    <div class="kpi"><div class="v num">${avgPrice != null ? avgPrice.toFixed(1) : "–"}</div><div class="l">平均単価 円/L</div></div>
+    <div class="kpi"><div class="v num">${fuelRows.length}</div><div class="l">給油回数</div></div></div>
+    <h3>燃費の推移 (km/L)</h3>${lineChart(ecoRows.map((r) => ({ x: r.date, y: r.eco, rough: r.rough })), (v) => v.toFixed(1))}<p class="muted">白抜きの点は目安です (満タンでない給油を含む区間)。平均は走行距離の合計 ÷ 給油量の合計で出しています。</p>
+    <h3>単価の推移 (円/L)</h3>${lineChart(priced.slice().sort((a, b) => a.date - b.date).map((r) => ({ x: r.date, y: r.price })), (v) => v.toFixed(0))}</div>`;
+  const bm = new Map();
+  fuelRows.forEach((r) => { const k = r.brand || "不明"; const o = bm.get(k) || { n: 0, l: 0, a: 0, min: Infinity }; o.n++; o.l += r.liters; if (r.price != null) { o.a += r.price * r.liters; o.min = Math.min(o.min, r.price); } bm.set(k, o); });
+  const brandTbl = bm.size ? `<div class="card"><h2>ブランド別の単価</h2><div class="tbl-wrap"><table><thead><tr><th>ブランド</th><th>回数</th><th>平均 円/L</th><th>最安</th></tr></thead><tbody>${[...bm.entries()].sort((a, b) => a[1].a / a[1].l - b[1].a / b[1].l).map(([k, o]) => `<tr><td>${esc(k)}</td><td class="num">${o.n}</td><td class="num">${o.l ? (o.a / o.l).toFixed(1) : "–"}</td><td class="num">${isFinite(o.min) ? o.min.toFixed(1) : "–"}</td></tr>`).join("")}</tbody></table></div></div>` : "";
+  const hist = byDate.length ? `<div class="card"><h2>給油の履歴</h2>${byDate.map((r) => `<div class="hist-item"><div class="row" style="justify-content:space-between"><b>${fmtDate(r.date)}</b><span class="num">${r.meter.toLocaleString()} km</span></div>
+      <div class="muted">${[r.brand, r.place].filter(Boolean).map(esc).join(" · ") || "場所未入力"}</div>
+      <div class="muted num">${r.liters.toFixed(2)} L · ${r.price != null ? r.price.toFixed(1) : "–"} 円/L · ${r.amount != null ? yen(r.amount) : "–"} · ${r.eco != null ? `<b>${r.eco.toFixed(1)} km/L</b> (${r.span.toFixed(0)} km${r.rough ? " · 目安" : ""})` : "燃費: 前回の記録が必要"}${r.full ? "" : " · 満タンでない"}${r.skip ? ` · 貸出分 ${r.skip.toFixed(0)} km を除外` : ""}</div>
+      <div class="muted">シートの ${r.sheetRow} 行目 (直すときはシートで編集)</div></div>`).join("")}</div>` : `<div class="card"><p class="muted">${fuelLoad.st === "loading" ? "読み込み中です。" : "まだ給油の記録がありません。"}</p></div>`;
+  const openLoan = loanRows.filter((l) => l.to == null).sort((a, b) => b.date - a.date)[0];
+  const lastMeter = prev ? prev.meter : "";
+  const loanCard = `<div class="card fform"><h2>車を貸すとき</h2>
+    <p class="muted">満タンで貸して、満タンで返してもらう前提です。貸している間に走った距離は、次の給油の燃費の計算から自動で除きます。</p>
+    ${openLoan ? `<div>貸出中 <b>${fmtDate(openLoan.date)}</b> から (貸出時 <span class="num">${openLoan.from.toLocaleString()}</span> km)</div>
+      <label class="lb">返してもらったときのメーター (km)<input type="number" inputmode="decimal" step="1" data-fuel="lendTo" value="${esc(d.lendTo)}"></label>
+      <div class="row"><button class="btn pri" data-act="lendend" ${loanBusy ? "disabled" : ""}>返してもらった</button></div>`
+    : `<label class="lb">貸すときのメーター (km)<input type="number" inputmode="decimal" step="1" data-fuel="lendFrom" value="${esc(d.lendFrom)}" placeholder="${lastMeter}"></label>
+      <div class="row"><button class="btn pri" data-act="lendstart" ${loanBusy ? "disabled" : ""}>貸した</button></div>`}
+    <details${d.pastFrom || d.pastTo ? " open" : ""} style="margin-block-start:10px"><summary style="cursor:pointer;font-weight:600;min-height:32px">すでに返してもらった分をまとめて記録</summary>
+      <p class="muted">給油とは別に、貸出と返却を一度に記録します。日付は省略すると今日になります。</p>
+      <div class="two"><label class="lb">貸出時のメーター (km)<input type="number" inputmode="decimal" step="1" data-fuel="pastFrom" value="${esc(d.pastFrom || "")}"></label>
+      <label class="lb">返却時のメーター (km)<input type="number" inputmode="decimal" step="1" data-fuel="pastTo" value="${esc(d.pastTo || "")}"></label></div>
+      <div class="two"><label class="lb">貸出日<input type="date" data-fuel="pastFromDate" value="${esc(d.pastFromDate || "")}"></label>
+      <label class="lb">返却日<input type="date" data-fuel="pastToDate" value="${esc(d.pastToDate || "")}"></label></div>
+      <div class="row"><button class="btn pri" data-act="lendpast" ${loanBusy ? "disabled" : ""}>貸出済みとして記録</button></div></details>
+    <div class="muted" style="margin-block-start:6px">${esc(loanMsg)}</div>
+    ${loanRows.filter((l) => l.to != null).slice(-3).reverse().map((l) => `<div class="muted num">${fmtDate(l.date)} · ${l.from.toLocaleString()} → ${l.to.toLocaleString()} km (${(l.to - l.from).toFixed(0)} km)</div>`).join("")}</div>`;
+  return form + loanCard + kpi + brandTbl + hist;
+}
+document.addEventListener("change", (e) => {
+  const el = e.target.closest("[data-fsel]"); if (!el) return;
+  const k = el.dataset.fsel, isNew = el.value === "__new__";
+  fuelDraft[k + "New"] = isNew; fuelDraft[k] = isNew ? "" : el.value;
+  lsSet("commute.fuelDraft", fuelDraft);
+  el.blur(); if (document.activeElement && document.activeElement.blur) document.activeElement.blur(); render();
+  if (isNew) { const t = document.querySelector(`input[data-fuel="${k}"]`); if (t) t.focus(); }
+});
+document.addEventListener("input", (e) => {
+  const el = e.target.closest("[data-fuel]"); if (!el) return;
+  const k = el.dataset.fuel;
+  fuelDraft[k] = el.type === "checkbox" ? el.checked : el.value;
+  lsSet("commute.fuelDraft", fuelDraft);
+  const pv = document.getElementById("fuel-prev"); if (pv) pv.textContent = fuelPreview();
+  const pe = document.getElementById("fuel-est"); if (pe) pe.innerHTML = fuelEstHtml();
+  const ai = document.querySelector('[data-fuel="amount"]'); if (ai) ai.placeholder = fuelEst() != null ? fuelEst() : "";
+});
+
+/* ---------- 整備 (オイル・タイヤ・バッテリーなどの交換記録。本体は REC整備 シート) ---------- */
+const MAINT_TAB = "REC整備";
+const MAINT_TYPES = ["オイル", "タイヤ", "バッテリー", "その他"];
+let maintRows = (lsGet("commute.maint") || []);
+const maintLoad = { st: "idle", at: 0, err: "" };
+let maintBusy = false, maintMsg = "";
+let maintDraft = Object.assign({ date: "", type: "オイル", meter: "", place: "", shop: "", price: "", memo: "" }, lsGet("commute.maintDraft") || {});
+function rowToMaint(cells, rowNo) {
+  const base = dateFromCell(cells[0]); if (!base) return null;
+  const nv = (i) => (cells[i] && cells[i].numberValue != null ? cells[i].numberValue : null);
+  const sv = (i) => (cells[i] && cells[i].stringValue ? cells[i].stringValue.trim() : "");
+  const type = sv(1); if (!type) return null;
+  return { date: base.getTime(), type, meter: nv(2), place: sv(3), shop: sv(4), price: nv(5), memo: sv(6), sheetRow: rowNo };
+}
+async function loadMaint(force) {
+  if (maintLoad.st === "loading") return;
+  if (!force && maintLoad.st === "ok" && Date.now() - maintLoad.at < 60000) return;
+  maintLoad.st = "loading"; maintLoad.err = ""; render();
+  try {
+    const res = await sheetCall("get_spreadsheet", { spreadsheetId: SHEET_ID, ranges: [`${MAINT_TAB}!A2:G3000`], includeGridData: true, fields: ["sheets.data.startRow", "sheets.data.rowData.values.effectiveValue"] });
+    const j = asJson(res);
+    if (!j || !j.sheets) throw new Error("シートの内容を読み取れませんでした");
+    const data = (j.sheets[0] && j.sheets[0].data && j.sheets[0].data[0]) || {};
+    const start = data.startRow || 1;
+    const out = [];
+    (data.rowData || []).forEach((row, i) => { const r = rowToMaint((row.values || []).map((v) => (v && v.effectiveValue) || null), start + 1 + i); if (r) out.push(r); });
+    maintRows = out; lsSet("commute.maint", maintRows);
+    maintLoad.st = "ok"; maintLoad.at = Date.now();
+  } catch (e) { maintLoad.st = "err"; maintLoad.err = errMsg(e); }
+  render();
+}
+async function saveMaint() {
+  if (maintBusy) return;
+  const d = maintDraft, meter = numOf(d.meter), price = numOf(d.price);
+  if (!d.date) d.date = todayInput();
+  if (document.activeElement && document.activeElement.blur) document.activeElement.blur();
+  if (meter == null) { maintMsg = "走行距離(メーター)を入力してください"; render(); return; }
+  maintBusy = true; maintMsg = "シートに保存中…"; render();
+  try {
+    const col = parseVals(await sheetCall("get_values", { spreadsheetId: SHEET_ID, range: `${MAINT_TAB}!A:A` }));
+    const row = col.length + 1;
+    const vals = [d.date.replace(/-/g, "/"), d.type, meter, d.place.trim(), d.shop.trim(), price == null ? "" : price, d.memo.trim()];
+    await sheetCall("update_values", { spreadsheetId: SHEET_ID, range: `${MAINT_TAB}!A${row}:G${row}`, values: [vals] });
+    maintDraft = { date: "", type: d.type, meter: "", place: d.place.trim(), shop: d.shop.trim(), price: "", memo: "" };
+    lsSet("commute.maintDraft", maintDraft);
+    maintMsg = `シートの ${row} 行目に保存しました`;
+    maintBusy = false; maintLoad.at = 0; await loadMaint(true);
+  } catch (e) { maintMsg = "保存できませんでした: " + errMsg(e) + " (入力は残してあります。もう一度押してください)"; maintBusy = false; render(); }
+}
+function viewMaint() {
+  const d = maintDraft;
+  const byDate = maintRows.slice().sort((a, b) => b.date - a.date || (b.meter || 0) - (a.meter || 0));
+  const places = [...new Set(maintRows.map((r) => r.place).filter(Boolean))], shops = [...new Set(maintRows.map((r) => r.shop).filter(Boolean))];
+  // いま分かっている最新のメーター(給油・整備の記録から)
+  const odo = Math.max(0, ...maintRows.map((r) => r.meter || 0), ...fuelRows.map((r) => r.meter || 0)) || null;
+  const ld = maintLoad.st === "loading" ? "シートを読み込み中…" : maintLoad.st === "err" ? errBlock(maintLoad.err) : maintLoad.st === "ok" ? `シートから読み込み済み (${fmtMinDur(Date.now() - maintLoad.at)}前)` : "";
+  const form = `<div class="card"><h2>整備・交換を記録</h2><div class="fform">
+    <div class="mtypes">${MAINT_TYPES.map((t) => `<button data-act="mtype" data-k="${t}" aria-pressed="${d.type === t}">${t}</button>`).join("")}</div>
+    <div class="two"><label class="lb">日付<input type="date" data-maint="date" value="${esc(d.date || todayInput())}"></label>
+      <label class="lb">走行距離 (km)<input type="number" inputmode="decimal" step="1" data-maint="meter" value="${esc(d.meter)}" placeholder="${odo || ""}"></label></div>
+    <label class="lb">場所<input type="text" list="m-places" data-maint="place" value="${esc(d.place)}" autocomplete="off"></label>
+    <label class="lb">店舗<input type="text" list="m-shops" data-maint="shop" value="${esc(d.shop)}" autocomplete="off"></label>
+    <label class="lb">価格 (円)<input type="number" inputmode="numeric" step="1" data-maint="price" value="${esc(d.price)}"></label>
+    <label class="lb">メモ (オイルの種類、タイヤの銘柄・サイズなど)<textarea data-maint="memo" rows="2">${esc(d.memo)}</textarea></label>
+    <div class="row"><button class="btn pri" data-act="maintsave" ${maintBusy ? "disabled" : ""}>シートに保存</button><span class="muted">${esc(maintMsg)}</span></div>
+    <datalist id="m-places">${places.map((p) => `<option value="${esc(p)}">`).join("")}</datalist><datalist id="m-shops">${shops.map((p) => `<option value="${esc(p)}">`).join("")}</datalist></div></div>`;
+  const types = MAINT_TYPES.filter((t) => maintRows.some((r) => r.type === t));
+  const extra = [...new Set(maintRows.map((r) => r.type))].filter((t) => !MAINT_TYPES.includes(t));
+  const blocks = types.concat(extra).map((t) => {
+    const rs = maintRows.filter((r) => r.type === t).sort((a, b) => a.date - b.date || (a.meter || 0) - (b.meter || 0));
+    const last = rs[rs.length - 1];
+    const withKm = rs.filter((r) => r.meter != null);
+    const gaps = withKm.slice(1).map((r, i) => r.meter - withKm[i].meter).filter((g) => g > 0);
+    const days = Math.floor((Date.now() - last.date) / 86400000);
+    const sinceKm = odo != null && last.meter != null ? Math.max(0, odo - last.meter) : null;
+    const total = rs.reduce((a, r) => a + (r.price || 0), 0);
+    return `<div class="hist-item"><div class="row" style="justify-content:space-between"><b>${esc(t)}</b><span class="muted">前回 ${fmtDate(last.date)}${last.meter != null ? ` · ${last.meter.toLocaleString()} km` : ""}</span></div>
+      <div class="muted num">前回から ${sinceKm != null ? `<b>${sinceKm.toLocaleString()} km</b> · ` : ""}<b>${days}日</b>${odo != null ? ` (最新メーター ${odo.toLocaleString()} km)` : ""}</div>
+      <div class="muted num">${rs.length}回${gaps.length ? ` · 平均間隔 ${Math.round(mean(gaps)).toLocaleString()} km` : ""}${total ? ` · 累計 ${yen(total)}` : ""}</div></div>`;
+  }).join("");
+  const summary = blocks ? `<div class="card"><h2>交換の状況</h2><div class="row"><button class="btn" data-act="maintreload">シートから再読み込み</button><span class="muted">${ld}</span></div>${blocks}</div>` : `<div class="card"><h2>交換の状況</h2><div class="row"><button class="btn" data-act="maintreload">シートから再読み込み</button><span class="muted">${ld}</span></div><p class="muted">${maintLoad.st === "loading" ? "読み込み中です。" : "まだ記録がありません。"}</p></div>`;
+  const hist = byDate.length ? `<div class="card"><h2>整備の履歴</h2>${byDate.map((r) => `<div class="hist-item"><div class="row" style="justify-content:space-between"><b>${fmtDate(r.date)} · ${esc(r.type)}</b><span class="num">${r.meter != null ? r.meter.toLocaleString() + " km" : "–"}</span></div>
+      <div class="muted">${[r.shop, r.place].filter(Boolean).map(esc).join(" · ") || "店舗・場所未入力"}${r.price != null ? ` · <span class="num">${yen(r.price)}</span>` : ""}</div>
+      ${r.memo ? `<div class="muted">${esc(r.memo)}</div>` : ""}
+      <div class="muted">シートの ${r.sheetRow} 行目 (直すときはシートで編集)</div></div>`).join("")}</div>` : "";
+  return form + summary + hist;
+}
+document.addEventListener("input", (e) => {
+  const el = e.target.closest("[data-maint]"); if (!el) return;
+  maintDraft[el.dataset.maint] = el.value;
+  lsSet("commute.maintDraft", maintDraft);
+});
+
+/* ---------- views ---------- */
+function renderTabs() {
+  const items = [["rec", "記録"], ["hist", "履歴"], ["stat", "統計"], ["fuel", "給油"], ["maint", "整備"], ["set", "設定"]];
+  $("#modes").hidden = tab === "set" || tab === "fuel" || tab === "maint";
+  $("#modes").innerHTML = Object.entries(MODES).map(([k, m]) => `<button data-act="mode" data-k="${k}" aria-pressed="${recMode === k}">${m.label}<small>${m.route}</small></button>`).join("");
+  $("#tabs").innerHTML = items.map(([k, l]) => `<button role="tab" data-act="tab" data-k="${k}" aria-selected="${tab === k}">${l}</button>`).join("");
+}
+
+function viewRec() {
+  const m = curM();
+  const trip = active() || { t: {}, b: {}, detours: [] };
+  const hasTrip = !!active();
+  const recI = hasTrip ? recIdx(trip) : [];
+  const lastRec = recI.length ? recI[recI.length - 1] : -1, firstRec = recI.length ? recI[0] : 0;
+  const locked = hasTrip && (trip.archived || trip.finished);
+  const shown = m.cps.map((c, i) => i).filter((i) => cpShown(recMode, m, trip, m.cps[i]));
+  const nextI = shown.find((i) => !trip.t[m.cps[i].id]);
+  const parts = [];
+  const anchorIdx = (br) => (br.after ? cpIdx(br.after) : cpIdx(br.before) - 1);   // 選択ボタンを置く(=直前の)チェックポイント
+  const branchState = (br) => {
+    const ai = anchorIdx(br); const unset = hasTrip && !trip.b[br.id];
+    if (!unset) return "";
+    const later = m.cps.slice(ai + 1).some((c) => trip.t[c.id]);
+    if (trip.t[m.cps[ai].id] && !later) return "focus";   // anchor checkpoint done: pick the route now
+    if (later) return "missed";                            // passed the next checkpoint without choosing
+    return "";
+  };
+  const dropped = (b) => { const u = hasTrip && hwyRule(recMode, trip); return !!u && u.drop.includes(b.id); };   // 高速なら選ばない分岐
+  const anyFocus = m.branches.some((b) => !b.auto && !dropped(b) && branchState(b) === "focus");
+  shown.forEach((i, k) => {
+    const cp = m.cps[i];
+    const done = trip.t[cp.id];
+    const enabled = !hasTrip || (!locked && i > lastRec);   // 開始前はどの地点からでも押せる。始めたあとは、通過済みより手前の地点は押せない
+    if (done) {
+      parts.push(`<div class="cp done"><span class="nm">${esc(cp.name)} <span class="km">${cp.km} km</span></span>${trip.archived ? `<span class="tm num" style="text-decoration:none">${fmtTime(done, false)}</span>` : `<button class="tm num" data-act="edit" data-id="${cp.id}" aria-label="${esc(cp.name)}の時刻を修正">${fmtTime(done, false)}</button>`}</div>`);
+    } else {
+      parts.push(`<button class="cp ${i === nextI && !anyFocus ? "next" : ""}" data-act="cp" data-id="${cp.id}" ${enabled ? "" : "disabled"}><span class="nm">${esc(cp.name)}</span><span class="km">${cp.km} km</span></button>`);
+    }
+    const j = shown[k + 1];
+    if (j != null) {
+      const nextCp = m.cps[j];
+      // branch selectors that follow this checkpoint
+      m.branches.filter((b) => !b.auto && !dropped(b) && (!hasTrip || anchorIdx(b) >= firstRec)).filter((b) => { const ai = anchorIdx(b); return ai === i || (!shown.includes(ai) && i === Math.max(...shown.filter((x) => x < ai))); }).forEach((br) => {
+        const bst = branchState(br);
+        parts.push(`<div class="branch ${bst}${br.opts.length > 3 ? " many" : ""}">${bst === "missed" ? `<span class="lb">未選択</span>` : ""}${br.opts.map((o) => `<button class="opt" data-act="branch" data-b="${br.id}" data-o="${esc(o)}" aria-pressed="${trip.b[br.id] === o}" ${hasTrip ? "" : "disabled"}>${esc(o)}</button>`).join("")}</div>`);
+      });
+      // segment strip
+      const info = hasTrip ? segInfo(trip, i, j) : null;
+      const lossHere = lossMin(trip, i, j);
+      const hasLoss = (trip.detours || []).some((d) => d.seg >= i && d.seg < j), openLoss = (trip.detours || []).some((d) => d.seg >= i && d.seg < j && !d.end);
+      const lossTxt = hasLoss ? (openLoss ? `<span class="loss">一時停止 ${fmtMin(lossHere)}分 (中)</span>` : `<button class="pe loss" data-act="pauseedit" data-id="${esc(trip.id)}" data-si="${i}" data-ei="${j}" aria-label="一時停止の時間を修正">一時停止 ${fmtMin(lossHere)}分 ✎</button>`) : "";
+      let body = `${(nextCp.km - cp.km).toFixed(1)} km`;
+      if (info) body += ` · 実走 <b>${Math.round(info.net)}分</b> · <b>${fk(info.kmh)}</b> km/h`;
+      else if (trip.t[cp.id] && !trip.t[nextCp.id]) body += ` · 経過 <b data-since="${trip.t[cp.id]}">0分</b>`;
+      parts.push(`<div class="seg">${body} ${lossTxt}</div>`);
+    }
+  });
+  const fin = hasTrip && (isDone(trip) || trip.archived);
+  const tot = fin ? spanInfo(trip) : null;
+  const partial = fin && tot && !(tot.si === 0 && tot.ei === m.cps.length - 1);
+  const span = tot ? `${esc(m.cps[tot.si].name)}→${esc(m.cps[tot.ei].name)}` : "";
+  const finBtn = hasTrip && !fin && recI.length >= 2 ? `<div class="card"><div class="row"><button class="btn pri" data-act="finish">ここで記録を終了してシートに送信</button></div><p class="muted">通勤以外の一部区間だけを走ったときは、最後の地点を押したあとにこのボタンを押してください。</p></div>` : "";
+  const summary = fin ? `<div class="card"><h2>${esc(trip.date)} の記録${partial ? ` (一部区間 ${span})` : ""}${trip.archived ? "をシートに追加しました" : "を保存しました"}</h2>
+    <div class="kpis"><div class="kpi"><div class="v num">${fmtMin(tot?.net, 0)}分</div><div class="l">実走時間 (一時停止を除く)</div></div>
+    <div class="kpi"><div class="v num">${fmtMin(tot?.loss, 0)}分</div><div class="l">一時停止 (込み ${fmtMin(tot?.gross, 0)}分)</div></div>
+    <div class="kpi"><div class="v num">${fmtMin(tot?.kmh)}</div><div class="l">実走 km/h</div></div></div>
+    <div class="muted" id="sheetline">${sheetStatus(trip)}</div>
+    <div class="row">${trip.archived ? "" : `<button class="btn" data-act="sync" data-id="${trip.id}">シートに送信</button>`}<button class="btn pri" data-act="newtrip">新しい記録を始める</button></div></div>` : "";
+  const note = hasTrip ? "" : `<p class="muted">「${curM().cps[0].name}」のボタンを押すと記録が始まります。各地点を通過したらボタンをタップしてください。通勤以外で一部区間だけ走るときは、始める地点のボタンから押せます。</p>`;
+  return `${note}<div class="route">${parts.join("")}</div>${finBtn}${summary}<div class="pad-bottom"></div>`;
+}
+
+function histDetail(trip) {
+  const m = modeOf(trip);
+  const rows = segList(trip).map(([si, ei]) => {
+    const info = segInfo(trip, si, ei), a = m.cps[si], b = m.cps[ei];
+    const loss = lossMin(trip, si, ei);
+    return `<tr><td>${esc(a.name)}→${esc(b.name)}<small>${fmtTime(trip.t[a.id], false)} → ${fmtTime(trip.t[b.id], false)}</small></td><td class="num">${info ? Math.round(info.net) : "–"}</td><td class="num"><button class="pe" data-act="pauseedit" data-id="${esc(trip.id)}" data-si="${si}" data-ei="${ei}" aria-label="一時停止の時間を修正">${loss > 0 ? Math.round(loss * 10) / 10 : "–"}</button></td><td class="num">${(b.km - a.km).toFixed(1)}</td><td class="num">${info ? fk(info.kmh) : "–"}</td></tr>`;
+  }).join("");
+  const sp = spanInfo(trip);
+  const foot = sp && segList(trip).length > 1 ? `<tr><td><b>合計</b></td><td class="num"><b>${Math.round(sp.net)}</b></td><td class="num">${sp.loss > 0 ? Math.round(sp.loss * 10) / 10 : "–"}</td><td class="num">${sp.km.toFixed(1)}</td><td class="num"><b>${fk(sp.kmh)}</b></td></tr>` : "";
+  if (!rows) return `<div class="hist-detail muted">区間のデータがありません。</div>`;
+  const brs = m.branches.filter((b) => !b.auto || trip.b[b.id]).map((b) => `${esc(b.name)}: ${esc(trip.b[b.id] || "–")}`).join(" / ");
+  return `<div class="hist-detail"><div class="tbl-wrap"><table><thead><tr><th>区間</th><th>実走<br>(分)</th><th>一時停止<br>(分)</th><th>km</th><th>km/h</th></tr></thead><tbody>${rows}${foot}</tbody></table></div><div class="muted" style="margin-block-start:6px">${brs}</div></div>`;
+}
+function viewHist() {
+  const mt = histTrips();
+  const ld = sheetLoad[recMode];
+  const ldTxt = ld.st === "loading" ? "シートを読み込み中…" : ld.st === "err" ? errBlock(ld.err) : ld.st === "ok" ? `シートから読み込み済み (${fmtMinDur(Date.now() - ld.at)}前)` : "";
+  const reloadBtn = `<div class="row"><button class="btn" data-act="reload">シートから再読み込み</button><span class="muted">${ldTxt}</span></div>`;
+  if (!mt.length) return `<div class="card"><h2>${curM().label}の履歴</h2>${reloadBtn}${delMsg ? `<p class="muted" style="color:var(--warn)">${esc(delMsg)}</p>` : ""}<p class="muted">${ld.st === "loading" ? "読み込み中です。" : "まだ記録がありません。"}</p></div>`;
+  const items = mt.map((trip) => {
+    const m = modeOf(trip);
+    const tot = spanInfo(trip);
+    const part = tot && !(tot.si === 0 && tot.ei === m.cps.length - 1) ? `${esc(m.cps[tot.si].name)}→${esc(m.cps[tot.ei].name)} (一部区間) · ` : "";
+    const route = m.branches.map((b) => trip.b[b.id] || "–").join(" / ");
+    const lossSegs = (trip.detours || []).filter((d) => d.end).map((d) => `${esc(m.cps[d.seg].name)}→${esc(m.cps[nextRecorded(trip, d.seg)].name)} ${((d.end - d.start) / 60000).toFixed(0)}分`).join(", ");
+    const isOpen = openHist === trip.id;
+    return `<div class="hist-item"><button class="hist-head" data-act="histtoggle" data-id="${esc(trip.id)}" aria-expanded="${isOpen}"><b>${isOpen ? "▾" : "▸"} ${esc(trip.date)}<span class="tag${isCommute(trip) ? " on" : ""}">${isCommute(trip) ? "通勤" : "通常"}</span></b><span class="num">${startMs(trip) ? fmtTime(startMs(trip), false) : "--"} → ${endMs(trip) ? fmtTime(endMs(trip), false) : "--"}</span></button>
+      <div class="muted">${part}${esc(route)}${tot ? ` · 実走 ${fmtMin(tot.net, 0)}分${tot.loss > 0 ? ` (一時停止込み ${fmtMin(tot.gross, 0)}分)` : ""} · ${Number.isFinite(tot.kmh) ? `${tot.kmh.toFixed(1)} km/h` : "km/hなし (距離が不明)"}` : " · 未完了"}${lossSegs ? `<br><span style="color:var(--warn)">一時停止: ${lossSegs}</span>` : ""}</div>
+      ${isOpen ? histDetail(trip) : `<div class="muted">タップすると区間ごとの詳細が開きます</div>`}
+      ${trip.fromSheet ? `<div class="muted">シートの ${trip.sheetRow} 行目 (直すときはシートで編集)</div>
+      <div class="row">${delBusy === trip.id ? `<span class="muted">削除中…</span>` : confirmDel === trip.id ? `<button class="btn danger" data-act="delsheetyes" data-id="${esc(trip.id)}">本当に削除 (シートの行を空にします)</button><button class="btn" data-act="delno">やめる</button>` : `<button class="btn" data-act="del" data-id="${esc(trip.id)}">削除</button>`}</div></div>` : `<div class="muted">${sheetStatus(trip)}</div>
+      <div class="row"><button class="btn pri" data-act="sync" data-id="${trip.id}">シートに送信</button><button class="btn" data-act="copyrow" data-id="${trip.id}">コピー</button>
+      ${confirmDel === trip.id ? `<button class="btn danger" data-act="delyes" data-id="${trip.id}">本当に削除</button><button class="btn" data-act="delno">やめる</button>` : `<button class="btn" data-act="del" data-id="${trip.id}">削除</button>`}</div></div>`}`;
+  }).join("");
+  return `<div class="card"><h2>${curM().label}の履歴 (${mt.length}件)</h2>${reloadBtn}
+    ${delMsg ? `<p class="muted" style="color:var(--warn)">${esc(delMsg)}</p>` : ""}<p class="muted">記録の本体は ${esc(curM().tab)} シートです。履歴と統計は、シートの内容をそのまま読み込んで表示します。</p>${items}</div>`;
+}
+
+function tsvRow(trip) { return sheetRow(trip).join("\t"); }
+
+function viewStat() {
+  const m = curM();
+  const allT = histTrips(), mt = statTrips();
+  const nC = allT.filter(isCommute).length, w = COMMUTE_WIN[recMode];
+  const scopeBar = `<div class="card"><div class="scope">${[["all", `全て ${allT.length}`], ["commute", `通勤 ${nC}`], ["normal", `通常 ${allT.length - nC}`]].map(([k, l]) => `<button data-act="scope" data-k="${k}" aria-pressed="${statScope === k}">${l}</button>`).join("")}</div>
+    <div class="muted">${m.label}は ${w[0]}時〜${w[1]}時に出発した記録を「通勤」、それ以外を「通常」として集計します。</div></div>`;
+  const ld = sheetLoad[recMode];
+  const ldTxt = ld.st === "loading" ? "シートを読み込み中…" : ld.st === "err" ? errBlock(ld.err) : ld.st === "ok" ? `シートから読み込み済み (${fmtMinDur(Date.now() - ld.at)}前)` : "";
+  const done = mt.filter((t) => totalInfo(t));
+  const segMap = new Map();
+  const segKey = (si, ei) => si * 100 + ei;
+  const ensure = (si, ei) => { const k = segKey(si, ei); if (!segMap.has(k)) segMap.set(k, { si, ei, infos: [], lossN: 0, lossM: 0 }); return segMap.get(k); };
+  (SEGS[recMode] || m.cps.slice(0, -1).map((c, i) => [i, i + 1])).forEach(([si, ei]) => ensure(si, ei));
+  mt.forEach((t) => segList(t).forEach(([si, ei]) => {
+    const r = ensure(si, ei), info = segInfo(t, si, ei); if (info) r.infos.push(info);
+    r.lossN += (t.detours || []).filter((d) => d.end && d.seg >= si && d.seg < ei).length; r.lossM += lossMin(t, si, ei);
+  }));
+  const segRows = [...segMap.values()].sort((a, b) => a.si - b.si || a.ei - b.ei).map((r) => {
+    const nets = r.infos.map((i) => i.net), sp = r.infos.map((i) => i.kmh).filter(Number.isFinite);
+    const km = m.cps[r.ei].km - m.cps[r.si].km;
+    return `<tr><td>${esc(m.cps[r.si].name)}→${esc(m.cps[r.ei].name)}</td><td class="num">${r.infos.length}</td><td class="num">${km.toFixed(1)}</td><td class="num">${sp.length ? fmtMin(mean(sp)) : "–"}</td><td class="num">${nets.length ? fmtMin(mean(nets)) : "–"}</td><td class="num">${fmtMin(sd(nets))}</td><td class="num">${r.lossN ? `${r.lossM.toFixed(0)}分/${r.lossN}回` : "–"}</td></tr>`;
+  }).join("");
+  const kp = done.length ? (() => {
+    const tot = done.map(totalInfo);
+    return `<div class="kpis"><div class="kpi"><div class="v num">${done.length}</div><div class="l">完走回数</div></div>
+      <div class="kpi"><div class="v num">${fmtMin(mean(tot.map((x) => x.net)), 0)}分</div><div class="l">平均所要 (一時停止を除く)</div></div>
+      <div class="kpi"><div class="v num">${fmtMin(mean(tot.map((x) => x.gross)), 0)}分</div><div class="l">一時停止込みの平均</div></div>
+      <div class="kpi"><div class="v num">${fmtMin(mean(tot.map((x) => x.kmh).filter(Number.isFinite)))}</div><div class="l">平均 km/h</div></div></div>` ;
+  })() : `<p class="muted">完走した記録が増えるとここに集計が出ます。</p>`;
+
+  const cmp = cmpList(recMode).map((c) => {
+    const groups = runCmp(recMode, c);
+    let verdict = "", cls = "";
+    if (groups.length === 2) {
+      const [A, B] = groups;
+      const w = welch(A.v, B.v);
+      const enough = A.v.length >= 3 && B.v.length >= 3;
+      if (!A.v.length || !B.v.length) verdict = "両方の経路のデータが必要です。";
+      else if (!enough || !w) verdict = "まだ少なすぎるため判定しません (各経路3回以上で判定)。";
+      else {
+        const d = mean(A.v) - mean(B.v), faster = d < 0 ? A : B;
+        if (w.p < 0.05) { verdict = `${faster.name} が平均 ${Math.abs(d).toFixed(1)} 分速い (有意 p=${w.p.toFixed(3)})`; cls = "sig"; }
+        else verdict = `有意な差は出ていません。平均差 ${Math.abs(d).toFixed(1)} 分 (${faster.name} が速め, p=${w.p.toFixed(2)})`;
+      }
+    } else verdict = "経路が3つ以上あるため、平均と分布の目安だけ出します。";
+    const rowsT = groups.map((g) => `<tr><td>${esc(g.name)}</td><td class="num">${g.v.length}</td><td class="num">${g.v.length ? fmtMin(mean(g.v)) : "–"}</td><td class="num">${fmtMin(sd(g.v))}</td></tr>`).join("");
+    return `<div class="card"><h2>${esc(c.title)}</h2>
+      <div class="muted">${esc(m.cps[c.si].name)}→${esc(m.cps[c.ei].name)} の実走時間 (一時停止を除く, 分)${c.note ? `<br>${esc(c.note)}` : ""}</div>
+      ${strip(groups)}
+      <div class="tbl-wrap"><table><thead><tr><th>経路</th><th>回数</th><th>平均</th><th>±分</th></tr></thead><tbody>${rowsT}</tbody></table></div>
+      <div class="verdict ${cls}">${esc(verdict)}</div></div>`;
+  }).join("");
+
+  return `${scopeBar}<div class="card"><h2>${m.label} 全体${statScope === "commute" ? " (通勤)" : statScope === "normal" ? " (通常)" : ""}</h2><div class="row"><button class="btn" data-act="reload">シートから再読み込み</button><span class="muted">${ldTxt}</span></div>${kp}</div>
+    <div class="card"><h2>区間ごとの実績</h2><div class="tbl-wrap"><table><thead><tr><th>区間</th><th>回数</th><th>km</th><th>km/h</th><th>分</th><th>±分</th><th>一時停止</th></tr></thead><tbody>${segRows}</tbody></table></div>
+    <p class="muted">分と km/h は一時停止を差し引いた実走値です。</p></div>
+    ${cmp}
+    <p class="muted" style="margin-top:12px">経路比較はWelchのt検定です。出発時刻や天候による差は含めていないため、目安として見てください。</p>`;
+}
+
+function viewSet() {
+  const modeCards = Object.entries(MODES).map(([k, m]) => {
+    const km = m.cps.map((c, i) => `<div class="field"><label for="km-${k}-${c.id}">${esc(c.name)} の累積距離 (km)</label><input id="km-${k}-${c.id}" type="number" step="0.1" min="0" inputmode="decimal" value="${c.km}" data-act-input="km" data-m="${k}" data-i="${i}" ${i === 0 ? "disabled" : ""}></div>`).join("");
+    const br = m.branches.map((b, bi) => `<div class="field two"><label for="bo-${k}-${b.id}-0">${esc(b.name)}</label>${b.opts.map((o, oi) => `<input id="bo-${k}-${b.id}-${oi}" type="text" value="${esc(o)}" data-act-input="opt" data-m="${k}" data-bi="${bi}" data-oi="${oi}">`).join("")}</div>`).join("");
+    return `<div class="card"><h2>${m.label}の設定</h2>${km}${br}<p class="muted">距離は区間の平均時速に使います。分岐の名前を変えると、変更後の記録から別の経路として集計されます。</p></div>`;
+  }).join("");
+  const gc = gasCfg();
+  const gasCard = IN_CLAUDE ? "" : `<div class="card"><h2>シートの窓口 (GAS)</h2>
+    <p class="muted">GASをデプロイしたときのURLと、自分で決めた合言葉を入れます。この端末のブラウザ(ホーム画面のアプリ)に保存され、他には送られません。</p>
+    <div class="fform"><label class="lb">GASのURL (…/exec)<input id="gas-url" type="text" inputmode="url" autocapitalize="off" autocorrect="off" spellcheck="false" value="${esc(gc.url)}"></label>
+    <label class="lb">合言葉<input id="gas-token" type="password" autocomplete="off" value="${esc(gc.token)}"></label></div>
+    <div class="row"><button class="btn pri" data-act="gassave">保存して接続を確認</button></div></div>`;
+  const sheetCard = gasCard + `<div class="card"><h2>スプレッドシート連携</h2>
+    <p class="muted">記録の本体は「通勤所要時間記録」のシートです。最後の地点 (ゆきは豊洲、かえりは自宅) のボタンを押すと、ゆきは ${esc(MODES.out.tab)}、かえりは ${esc(MODES.ret.tab)} の最終行の次に1行を追加します。履歴と統計は、シートを読み込んで表示します。アプリ側には、記録中のものだけを置きます。</p>
+    <div class="row"><button class="btn pri" data-act="sheetcheck">${IN_CLAUDE ? "接続を確認・許可する" : "接続を確認"}</button><span class="muted">${esc(sheetCheckMsg)}</span></div>
+    ${IN_CLAUDE ? `<p class="muted">最初の1回は許可の確認が出ます。出発前に済ませておくと、走行中に確認が出ません。</p>` : ""}</div>`;
+  return sheetCard + modeCards;
+}
+
+function renderDbar() {
+  const bar = $("#dbar"), inner = $("#dbar-in");
+  if (tab !== "rec") { bar.hidden = true; return; }
+  const trip = active();
+  const open = trip && (trip.detours || []).find((d) => !d.end);
+  const can = trip && startMs(trip) != null && !isDone(trip) && !trip.archived;
+  bar.hidden = false;
+  inner.innerHTML = open
+    ? `<button class="det open" data-act="detour">${ICON_PLAY}一時停止を終了して再開 <span class="num" data-since="${open.start}">0分</span></button>`
+    : `<button class="det" data-act="detour" ${can ? "" : "disabled"}>${ICON_PAUSE}一時停止 開始 (朝食など)</button>`;
+}
+
+function renderModal() {
+  const m = $("#modal");
+  if (startAsk) {
+    const cur = MODES[recMode], oth = MODES[recMode === "out" ? "ret" : "out"], cpn = (cur.cps.find((c) => c.id === startAsk.id) || {}).name || "";
+    m.hidden = false;
+    m.innerHTML = `<div class="modal" data-act="closemodal"><div class="sheet" role="dialog" aria-label="記録を始める前の確認">
+      <h3>${esc(cur.label)} (${esc(cur.route)}) で記録を始めます</h3>
+      <div class="muted">いま ${fmtTime(Date.now(), false)} に「${esc(cpn)}」から始めます。方向は合っていますか?</div>
+      <button class="btn pri" style="min-height:56px;font-size:17px" data-act="startgo">${esc(cur.label)} (${esc(cur.route)}) で始める</button>
+      <button class="btn" style="min-height:56px;font-size:17px" data-act="startswitch">${esc(oth.label)} (${esc(oth.route)}) に変えて始める</button>
+      <button class="btn" data-act="closemodal">やめる</button></div></div>`;
+    return;
+  }
+  if (pauseEdit) {
+    const pt = findTrip(pauseEdit.id);
+    if (!pt) { pauseEdit = null; m.hidden = true; m.innerHTML = ""; return; }
+    const key = pauseEdit.id + ":" + pauseEdit.si + ":" + pauseEdit.ei + ":" + (pauseEdit.busy ? 1 : 0) + ":" + (pauseEdit.err || "");
+    if (m.dataset.pk === key && !m.hidden) return;
+    m.dataset.pk = key;
+    const mm = modeOf(pt), a = mm.cps[pauseEdit.si], b = mm.cps[pauseEdit.ei];
+    const cur = Math.round(lossMin(pt, pauseEdit.si, pauseEdit.ei) * 10) / 10, dis = pauseEdit.busy ? "disabled" : "";
+    m.hidden = false;
+    m.innerHTML = `<div class="modal" data-act="closemodal"><div class="sheet" role="dialog" aria-label="一時停止の時間を修正">
+      <h3>${ICON_PAUSE}一時停止の時間を修正</h3>
+      <div class="muted">${esc(a.name)}→${esc(b.name)} の一時停止 (いまは ${cur > 0 ? cur + "分" : "なし"})</div>
+      <div class="row"><input id="edit-pause" type="number" inputmode="decimal" min="0" step="0.5" value="${cur > 0 ? cur : ""}" placeholder="分" style="max-width:140px"> <span>分</span></div>
+      ${pt.sheetRow ? `<div class="muted">シートの ${pt.sheetRow} 行目も書き換えます</div>` : ""}
+      ${pauseEdit.err ? `<div class="err">${esc(pauseEdit.err)}</div>` : ""}
+      <div class="row"><button class="btn pri" data-act="savepause" ${dis}>${pauseEdit.busy ? "保存中…" : "保存"}</button><button class="btn danger" data-act="clearpause" ${dis}>一時停止なしにする</button><button class="btn" data-act="closemodal">閉じる</button></div></div></div>`;
+    return;
+  }
+  m.dataset.pk = "";
+  if (!modalState) { m.hidden = true; m.innerHTML = ""; return; }
+  const trip = active(), cp = modeOf(trip).cps.find((c) => c.id === modalState.id);
+  m.hidden = false;
+  m.innerHTML = `<div class="modal" data-act="closemodal"><div class="sheet" role="dialog" aria-label="${esc(cp.name)}の時刻を修正">
+    <h3>${esc(cp.name)} の時刻を修正</h3>
+    <input id="edit-time" type="time" value="${fmtTime(trip.t[cp.id], false)}">
+    <div class="row"><button class="btn pri" data-act="savetime">保存</button><button class="btn danger" data-act="cleartime">この記録を消す</button><button class="btn" data-act="closemodal">閉じる</button></div></div></div>`;
+}
+
+function render() {
+  renderTabs();
+  const v = $("#view");
+  const html = tab === "rec" ? viewRec() : tab === "hist" ? viewHist() : tab === "stat" ? viewStat() : tab === "fuel" ? viewFuel() : tab === "maint" ? viewMaint() : viewSet();
+  const focusId = document.activeElement && document.activeElement.id;
+  if ((tab !== "set" && tab !== "fuel" && tab !== "maint") || !document.activeElement || !["INPUT", "SELECT", "TEXTAREA"].includes(document.activeElement.tagName)) v.innerHTML = html;
+  if (tab === "set" && focusId && $("#" + focusId) === null) v.innerHTML = html;
+  const st = `<div class="status" style="margin-block-start:6px">${saveMode === "cloud" ? "クラウドに保存中" : (IN_CLAUDE ? "この端末のみに保存 (ログイン時はクラウド保存)" : "この端末に保存 (確定した記録はシートに保存)")}</div>`;
+  if (tab === "rec") v.insertAdjacentHTML("afterbegin", st);
+  renderDbar(); renderModal(); tick();
+}
+
+/* ---------- events ---------- */
+document.addEventListener("click", async (e) => {
+  const el = e.target.closest("[data-act]"); if (!el) return;
+  const act = el.dataset.act;
+  if (act === "closemodal") { if (e.target === el || el.classList.contains("btn")) { modalState = null; startAsk = null; if (!(pauseEdit && pauseEdit.busy)) pauseEdit = null; renderModal(); } return; }
+  if (act === "tab") { tab = el.dataset.k; confirmDel = null; delMsg = ""; render(); window.scrollTo(0, 0); if (tab === "hist" || tab === "stat") loadSheet(recMode); if (tab === "fuel") loadFuel(); if (tab === "maint") loadMaint(); }
+  else if (act === "mode") { recMode = el.dataset.k; confirmDel = null; render(); if (tab === "hist" || tab === "stat") loadSheet(recMode); }
+  else if (act === "mcpperm") mcpPermission();
+  else if (act === "scope") { statScope = el.dataset.k; lsSet("commute.statScope", statScope); render(); }
+  else if (act === "startgo") { const id = startAsk.id; startAsk = null; renderModal(); recordCp(id); }
+  else if (act === "startswitch") {
+    const id = startAsk.id; startAsk = null; recMode = recMode === "out" ? "ret" : "out"; confirmDel = null;
+    if (cpIdx(id, MODES[recMode]) >= 0) recordCp(id); else render();
+    renderModal();
+  }
+  else if (act === "reload") loadSheet(recMode, true);
+  else if (act === "histtoggle") { openHist = openHist === el.dataset.id ? null : el.dataset.id; render(); }
+  else if (act === "fuelreload") loadFuel(true);
+  else if (act === "maintreload") loadMaint(true);
+  else if (act === "maintsave") saveMaint();
+  else if (act === "mtype") { maintDraft.type = el.dataset.k; lsSet("commute.maintDraft", maintDraft); render(); }
+  else if (act === "fuelsave") saveFuel();
+  else if (act === "lendstart") lendStart();
+  else if (act === "lendend") lendEnd();
+  else if (act === "lendpast") lendPast();
+  else if (act === "cp") { if (!active()) { startAsk = { id: el.dataset.id }; renderModal(); } else recordCp(el.dataset.id); }   // 新しく始めるときは、往路/復路をもう一度確かめる
+  else if (act === "finish") finishTrip();
+  else if (act === "branch") pickBranch(el.dataset.b, el.dataset.o);
+  else if (act === "detour") toggleDetour();
+  else if (act === "pauseedit") { pauseEdit = { id: el.dataset.id, si: +el.dataset.si, ei: +el.dataset.ei }; renderModal(); setTimeout(() => { const i = $("#edit-pause"); if (i) i.focus(); }, 30); }
+  else if (act === "savepause") { const v = parseFloat(($("#edit-pause") || {}).value); savePause(isFinite(v) && v > 0 ? v : 0); }
+  else if (act === "clearpause") savePause(0);
+  else if (act === "newtrip") { activeIds[recMode] = null; lastDone[recMode] = null; render(); }
+  else if (act === "edit") { modalState = { id: el.dataset.id }; renderModal(); }
+  else if (act === "savetime") {
+    const trip = active(), v = $("#edit-time").value; if (trip && v) {
+      const [h, mi, s] = v.split(":").map(Number); const d = new Date(trip.t[modalState.id]); d.setHours(h, mi, s || 0, 0);
+      trip.t[modalState.id] = d.getTime(); deriveBridge(trip); persistTrip(trip);
+    }
+    modalState = null; render();
+  }
+  else if (act === "cleartime") { const trip = active(); if (trip) { delete trip.t[modalState.id]; deriveBridge(trip); if (!Object.keys(trip.t).length) { trip.deleted = true; sortTrips(); } persistTrip(trip); } modalState = null; render(); }
+  else if (act === "del") { confirmDel = el.dataset.id; render(); }
+  else if (act === "delsheetyes") { deleteSheetTrip(el.dataset.id); }
+  else if (act === "delno") { confirmDel = null; render(); }
+  else if (act === "delyes") { const id = el.dataset.id; const t = allTrips.find((x) => x.id === id); if (t) { t.deleted = true; persistTrip(t); sortTrips(); } Object.keys(activeIds).forEach((k) => { if (activeIds[k] === id) activeIds[k] = null; }); confirmDel = null; render(); }
+  else if (act === "sync") syncTrip(el.dataset.id);
+  else if (act === "sheetcheck") sheetCheck();
+  else if (act === "gassave") { localStorage.setItem("log.gasUrl", ($("#gas-url").value || "").trim()); localStorage.setItem("log.token", ($("#gas-token").value || "").trim()); sheetCheck(); }
+  else if (act === "copyrow" || act === "copyall") {
+    const text = tsvRow(trips.find((t) => t.id === el.dataset.id));
+    let ok = false;
+    try { await navigator.clipboard.writeText(text); ok = true; } catch {}
+    if (!ok) { modalState = null; $("#modal").hidden = false; $("#modal").innerHTML = `<div class="modal" data-act="closemodal"><div class="sheet"><h3>コピーしてください</h3><textarea id="copy-area" rows="6" style="width:100%;font-family:var(--font-num);font-size:12px">${esc(text)}</textarea><button class="btn" data-act="closemodal">閉じる</button></div></div>`; const ta = $("#copy-area"); ta.focus(); ta.select(); return; }
+    const msg = $("#copymsg"); if (msg) msg.textContent = "コピーしました"; else { el.textContent = "コピーしました"; }
+  }
+});
+document.addEventListener("change", (e) => {
+  const el = e.target.closest("[data-act-input]"); if (!el) return;
+  if (el.dataset.actInput === "km") { const v = parseFloat(el.value); if (isFinite(v)) MODES[el.dataset.m].cps[+el.dataset.i].km = v; }
+  else if (el.dataset.actInput === "opt") { const v = el.value.trim(); if (v) MODES[el.dataset.m].branches[+el.dataset.bi].opts[+el.dataset.oi] = v; }
+  lsSet("commute.config", configPayload()); store.saveConfig();
+});
+
+/* ---------- ticking clock & wake lock ---------- */
+function tick() {
+  const now = Date.now();
+  $("#clock").textContent = fmtTime(now, false);
+  document.querySelectorAll("[data-since]").forEach((el) => { el.textContent = fmtMinDur(now - Number(el.dataset.since)); });
+}
+setInterval(tick, 1000);
+let wl = null;
+async function keepAwake() { try { if (navigator.wakeLock && document.visibilityState === "visible") wl = await navigator.wakeLock.request("screen"); } catch {} }
+document.addEventListener("visibilitychange", keepAwake);
+keepAwake();
+
+window.addEventListener("error", (e) => { const b = $("#errbar"); b.hidden = false; b.textContent = "エラー: " + (e.message || e.error); });
+window.addEventListener("unhandledrejection", (e) => { const b = $("#errbar"); b.hidden = false; b.textContent = "エラー: " + (e.reason && e.reason.message || e.reason); });
+render();
+initStore();
+if ("serviceWorker" in navigator && location.protocol.startsWith("http") && !IN_CLAUDE) navigator.serviceWorker.register("sw.js").catch(() => {});
+</script>
+</body>
+</html>
